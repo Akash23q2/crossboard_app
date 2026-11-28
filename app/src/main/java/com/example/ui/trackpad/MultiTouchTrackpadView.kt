@@ -38,9 +38,11 @@ class MultiTouchTrackpadView @JvmOverloads constructor(
     private val vibrator = context.getSystemService(Vibrator::class.java)
 
     private val startPointers = mutableMapOf<Int, PointF>()
+    private val multiFingerStartPointers = mutableMapOf<Int, PointF>()
     private val lastPointers = mutableMapOf<Int, PointF>()
     private var maxFingersSeen = 0
     private var gestureStartTime = 0L
+    private var multiFingerAnchorTime = 0L
     private var shortcutFired = false
 
     private var lastNormX = 0.5f
@@ -53,7 +55,15 @@ class MultiTouchTrackpadView @JvmOverloads constructor(
     private var prevScrollCentroid: PointF? = null
     private var scrollFeedbackShown = false
 
-    private val dp = context.resources.displayMetrics.density
+    private val dp = context.resources.displayMetrics.density.coerceAtLeast(1f)
+
+    companion object {
+        // Brief window after the 3rd finger touches down so a 4th finger landing shortly after
+        // upgrades the gesture to 4-finger instead of being hijacked by a premature 3-finger swipe.
+        private const val FOUR_FINGER_SETTLE_MS = 110L
+        private const val TAP_MAX_DURATION_MS = 380L
+        private const val SINGLE_TAP_MAX_DURATION_MS = 280L
+    }
 
     private var accentColor: Int = 0xFF6D4433.toInt()
     private var mutedColor: Int = 0xFF74584C.toInt()
@@ -137,6 +147,25 @@ class MultiTouchTrackpadView @JvmOverloads constructor(
         } catch (ignored: Exception) {}
     }
 
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        // Claim the touch stream immediately before parent ViewGroups / Compose scrollables intercept vertical swipes
+        parent?.requestDisallowInterceptTouchEvent(true)
+        return super.dispatchTouchEvent(event)
+    }
+
+    private fun reanchorMultiFingerPointers(event: MotionEvent) {
+        multiFingerStartPointers.clear()
+        for (i in 0 until event.pointerCount) {
+            val id = event.getPointerId(i)
+            val pt = PointF(event.getX(i), event.getY(i))
+            multiFingerStartPointers[id] = pt
+            lastPointers[id] = pt
+        }
+        multiFingerAnchorTime = event.eventTime
+    }
+
+    private fun effectiveMultiFingerCount(): Int = maxFingersSeen.coerceAtMost(4)
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         parent?.requestDisallowInterceptTouchEvent(true)
 
@@ -148,9 +177,11 @@ class MultiTouchTrackpadView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 onActiveTouchChanged?.invoke(true)
                 startPointers.clear()
+                multiFingerStartPointers.clear()
                 lastPointers.clear()
                 maxFingersSeen = 1
-                gestureStartTime = System.currentTimeMillis()
+                gestureStartTime = event.eventTime
+                multiFingerAnchorTime = event.eventTime
                 shortcutFired = false
                 scrollAccumulatorX = 0f
                 scrollAccumulatorY = 0f
@@ -164,6 +195,7 @@ class MultiTouchTrackpadView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_POINTER_DOWN -> {
+                val previousMax = maxFingersSeen
                 val currentCount = event.pointerCount
                 if (currentCount > maxFingersSeen) {
                     maxFingersSeen = currentCount
@@ -174,10 +206,19 @@ class MultiTouchTrackpadView @JvmOverloads constructor(
                 lastPointers[pointerId] = pt
                 prevScrollCentroid = null
 
+                // Re-anchor all active pointers when entering 3-finger or 4-finger mode so pre-landing drift
+                // is excluded and 4-finger gestures start from a clean baseline.
+                if (maxFingersSeen >= 3 && maxFingersSeen != previousMax && maxFingersSeen <= 4) {
+                    reanchorMultiFingerPointers(event)
+                } else if (maxFingersSeen >= 3 && pointerId !in multiFingerStartPointers) {
+                    multiFingerStartPointers[pointerId] = pt
+                }
+
                 if (maxFingersSeen == 2) {
                     onFeedback?.invoke(TrackpadFeedback("2-Finger Input", "Scroll or tap for right click"))
                 } else if (maxFingersSeen >= 3) {
-                    onFeedback?.invoke(TrackpadFeedback("$maxFingersSeen-Finger Input", "Swipe to trigger shortcut"))
+                    val labelCount = effectiveMultiFingerCount()
+                    onFeedback?.invoke(TrackpadFeedback("$labelCount-Finger Input", "Swipe up, down, left, or right"))
                 }
             }
 
@@ -187,9 +228,9 @@ class MultiTouchTrackpadView @JvmOverloads constructor(
                     lastPointers[id] = PointF(event.getX(i), event.getY(i))
                 }
 
-                when (maxFingersSeen) {
-                    1 -> {
-                        val now = System.currentTimeMillis()
+                when {
+                    maxFingersSeen == 1 -> {
+                        val now = event.eventTime
                         val currX = event.x
                         val currY = event.y
                         val dx = currX - lastOneFingerPos.x
@@ -207,7 +248,7 @@ class MultiTouchTrackpadView @JvmOverloads constructor(
                             onMouseMove?.invoke(lastNormX, lastNormY, scale)
                         }
                     }
-                    2 -> {
+                    maxFingersSeen == 2 -> {
                         var sumX = 0f
                         var sumY = 0f
                         val count = event.pointerCount
@@ -248,9 +289,13 @@ class MultiTouchTrackpadView @JvmOverloads constructor(
                         }
                         prevScrollCentroid = PointF(currCentroidX, currCentroidY)
                     }
-                    3, 4 -> {
+                    maxFingersSeen >= 3 -> {
                         if (!shortcutFired) {
-                            checkAndTriggerSwipe(maxFingersSeen)
+                            checkAndTriggerSwipe(
+                                fingerCount = effectiveMultiFingerCount(),
+                                eventTime = event.eventTime,
+                                isRelease = false
+                            )
                         }
                     }
                 }
@@ -262,50 +307,50 @@ class MultiTouchTrackpadView @JvmOverloads constructor(
                 prevScrollCentroid = null
 
                 if (maxFingersSeen >= 3 && !shortcutFired) {
-                    checkAndTriggerSwipe(maxFingersSeen)
+                    checkAndTriggerSwipe(
+                        fingerCount = effectiveMultiFingerCount(),
+                        eventTime = event.eventTime,
+                        isRelease = true
+                    )
                 }
             }
 
             MotionEvent.ACTION_UP -> {
-                val gestureDuration = System.currentTimeMillis() - gestureStartTime
+                val gestureDuration = event.eventTime - gestureStartTime
                 val finalPt = PointF(event.x, event.y)
                 lastPointers[pointerId] = finalPt
 
-                when (maxFingersSeen) {
-                    1 -> {
+                when {
+                    maxFingersSeen == 1 -> {
                         val start = startPointers[pointerId]
                         val disp = if (start != null) hypot(finalPt.x - start.x, finalPt.y - start.y) else 0f
-                        if (gestureDuration < 280L && disp < 20f) {
+                        if (gestureDuration < SINGLE_TAP_MAX_DURATION_MS && disp < 12f * dp) {
                             vibrate()
                             onMouseClick?.invoke(lastNormX, lastNormY, "left", scale)
                         }
                     }
-                    2 -> {
-                        var maxDisp = 0f
-                        lastPointers.forEach { (id, last) ->
-                            val start = startPointers[id]
-                            if (start != null) {
-                                val d = hypot(last.x - start.x, last.y - start.y)
-                                if (d > maxDisp) maxDisp = d
-                            }
-                        }
-                        if (gestureDuration < 380L && maxDisp < 30f) {
+                    maxFingersSeen == 2 -> {
+                        val maxDisp = computeMaxDisplacement(startPointers)
+                        if (gestureDuration < TAP_MAX_DURATION_MS && maxDisp < 16f * dp) {
                             vibrate()
                             onMouseClick?.invoke(lastNormX, lastNormY, "right", scale)
                             onFeedback?.invoke(TrackpadFeedback("Right Click", "Two-finger tap"))
                         }
                     }
-                    3 -> {
-                        var maxDisp = 0f
-                        lastPointers.forEach { (id, last) ->
-                            val start = startPointers[id]
-                            if (start != null) {
-                                val d = hypot(last.x - start.x, last.y - start.y)
-                                if (d > maxDisp) maxDisp = d
-                            }
+                    maxFingersSeen >= 3 -> {
+                        val effectiveFingers = effectiveMultiFingerCount()
+                        val anchorMap = if (multiFingerStartPointers.isNotEmpty()) multiFingerStartPointers else startPointers
+                        val maxDisp = computeMaxDisplacement(anchorMap)
+                        if (!shortcutFired) {
+                            checkAndTriggerSwipe(
+                                fingerCount = effectiveFingers,
+                                eventTime = event.eventTime,
+                                isRelease = true
+                            )
                         }
-                        if (gestureDuration < 380L && maxDisp < 30f && !shortcutFired) {
-                            val configured = gestures["3-tap"] ?: "win+s"
+                        if (!shortcutFired && gestureDuration < TAP_MAX_DURATION_MS && maxDisp < 16f * dp) {
+                            val tapKey = "$effectiveFingers-tap"
+                            val configured = resolveGestureConfig(tapKey)
                             if (configured.isNotBlank() && !configured.equals("off", ignoreCase = true)) {
                                 val keys = parseHotkeyCombo(configured)
                                 if (keys.isNotEmpty()) {
@@ -313,50 +358,33 @@ class MultiTouchTrackpadView @JvmOverloads constructor(
                                     vibrate()
                                     onHotkey?.invoke(keys)
                                     onFeedback?.invoke(
-                                        TrackpadFeedback("3-Finger Tap", keys.joinToString(" + ") { k -> k.uppercase() })
+                                        TrackpadFeedback("$effectiveFingers-Finger Tap", keys.joinToString(" + ") { k -> k.uppercase() })
                                     )
                                 }
                             }
-                        } else if (!shortcutFired) {
-                            checkAndTriggerSwipe(3)
-                        }
-                    }
-                    4 -> {
-                        var maxDisp = 0f
-                        lastPointers.forEach { (id, last) ->
-                            val start = startPointers[id]
-                            if (start != null) {
-                                val d = hypot(last.x - start.x, last.y - start.y)
-                                if (d > maxDisp) maxDisp = d
-                            }
-                        }
-                        if (gestureDuration < 380L && maxDisp < 30f && !shortcutFired) {
-                            val configured = gestures["4-tap"] ?: "win+a"
-                            if (configured.isNotBlank() && !configured.equals("off", ignoreCase = true)) {
-                                val keys = parseHotkeyCombo(configured)
-                                if (keys.isNotEmpty()) {
-                                    shortcutFired = true
-                                    vibrate()
-                                    onHotkey?.invoke(keys)
-                                    onFeedback?.invoke(
-                                        TrackpadFeedback("4-Finger Tap", keys.joinToString(" + ") { k -> k.uppercase() })
-                                    )
-                                }
-                            }
-                        } else if (!shortcutFired) {
-                            checkAndTriggerSwipe(4)
                         }
                     }
                 }
 
                 onActiveTouchChanged?.invoke(false)
                 startPointers.clear()
+                multiFingerStartPointers.clear()
                 lastPointers.clear()
             }
 
             MotionEvent.ACTION_CANCEL -> {
+                // Some Android OEMs cancel 3-finger downward swipes late (screenshot hook).
+                // Trigger if the user already completed a clear deliberate swipe before cancellation.
+                if (maxFingersSeen >= 3 && !shortcutFired) {
+                    checkAndTriggerSwipe(
+                        fingerCount = effectiveMultiFingerCount(),
+                        eventTime = event.eventTime,
+                        isRelease = true
+                    )
+                }
                 onActiveTouchChanged?.invoke(false)
                 startPointers.clear()
+                multiFingerStartPointers.clear()
                 lastPointers.clear()
             }
         }
@@ -364,63 +392,105 @@ class MultiTouchTrackpadView @JvmOverloads constructor(
         return true
     }
 
-    private fun checkAndTriggerSwipe(fingerCount: Int) {
-        if (shortcutFired) return
+    private fun computeMaxDisplacement(anchors: Map<Int, PointF>): Float {
+        var maxDisp = 0f
+        lastPointers.forEach { (id, last) ->
+            val start = anchors[id] ?: startPointers[id]
+            if (start != null) {
+                val d = hypot(last.x - start.x, last.y - start.y)
+                if (d > maxDisp) maxDisp = d
+            }
+        }
+        return maxDisp
+    }
+
+    private fun resolveGestureConfig(gestureKey: String): String {
+        return if (gestures.containsKey(gestureKey)) {
+            gestures[gestureKey].orEmpty()
+        } else {
+            com.example.data.PreferencesManager.DEFAULT_GESTURES[gestureKey].orEmpty()
+        }
+    }
+
+    private fun checkAndTriggerSwipe(
+        fingerCount: Int,
+        eventTime: Long,
+        isRelease: Boolean
+    ) {
+        if (shortcutFired || fingerCount < 3) return
+
+        val anchors = if (multiFingerStartPointers.isNotEmpty()) multiFingerStartPointers else startPointers
+        val minPerFingerMovePx = 10f * dp
 
         val dxList = mutableListOf<Float>()
         val dyList = mutableListOf<Float>()
 
-        lastPointers.forEach { (id, last) ->
-            val start = startPointers[id]
-            if (start != null) {
-                val dx = last.x - start.x
-                val dy = last.y - start.y
-                if (hypot(dx, dy) >= 12f) {
-                    dxList.add(dx)
-                    dyList.add(dy)
-                }
+        anchors.forEach { (id, start) ->
+            val last = lastPointers[id] ?: return@forEach
+            val dx = last.x - start.x
+            val dy = last.y - start.y
+            if (hypot(dx, dy) >= minPerFingerMovePx) {
+                dxList.add(dx)
+                dyList.add(dy)
             }
         }
 
-        if (dxList.size >= 2) {
-            dxList.sort()
-            dyList.sort()
-            val medianDx = dxList[dxList.size / 2]
-            val medianDy = dyList[dyList.size / 2]
+        val minRequiredFingers = when {
+            isRelease -> 2
+            fingerCount >= 4 -> 3
+            else -> 2
+        }
+        if (dxList.size < minRequiredFingers) return
 
-            if (maxOf(abs(medianDx), abs(medianDy)) >= 30f) {
-                val direction = if (abs(medianDx) > abs(medianDy)) {
-                    if (medianDx < 0) "left" else "right"
-                } else {
-                    if (medianDy < 0) "up" else "down"
-                }
+        dxList.sort()
+        dyList.sort()
+        val medianDx = dxList[dxList.size / 2]
+        val medianDy = dyList[dyList.size / 2]
+        val primaryTravel = maxOf(abs(medianDx), abs(medianDy))
 
-                val gestureKey = "$fingerCount-$direction"
-                val configured = gestures[gestureKey] ?: ""
-
-                if (configured.isNotBlank() && !configured.equals("off", ignoreCase = true)) {
-                    val keys = parseHotkeyCombo(configured)
-                    if (keys.isNotEmpty()) {
-                        shortcutFired = true
-                        vibrate()
-                        onHotkey?.invoke(keys)
-                        onFeedback?.invoke(
-                            TrackpadFeedback(
-                                "$fingerCount-Finger Swipe ${direction.replaceFirstChar { it.uppercase() }}",
-                                keys.joinToString(" + ") { k -> k.uppercase() }
-                            )
-                        )
-                    }
-                } else {
-                    shortcutFired = true
-                    onFeedback?.invoke(
-                        TrackpadFeedback(
-                            "$fingerCount-Finger Swipe ${direction.replaceFirstChar { it.uppercase() }}",
-                            "Disabled"
-                        )
-                    )
-                }
+        val thresholdPx = when {
+            isRelease -> 22f * dp
+            fingerCount >= 4 -> 34f * dp
+            else -> {
+                // Give a 4th finger landing within FOUR_FINGER_SETTLE_MS a chance to upgrade
+                // before firing a 3-finger swipe mid-move, unless the user already swiped far.
+                val elapsedSinceAnchor = eventTime - multiFingerAnchorTime
+                if (elapsedSinceAnchor < FOUR_FINGER_SETTLE_MS) 64f * dp else 38f * dp
             }
+        }
+
+        if (primaryTravel < thresholdPx) return
+
+        val direction = if (abs(medianDx) > abs(medianDy)) {
+            if (medianDx < 0f) "left" else "right"
+        } else {
+            if (medianDy < 0f) "up" else "down"
+        }
+
+        val gestureKey = "$fingerCount-$direction"
+        val configured = resolveGestureConfig(gestureKey)
+
+        if (configured.isNotBlank() && !configured.equals("off", ignoreCase = true)) {
+            val keys = parseHotkeyCombo(configured)
+            if (keys.isNotEmpty()) {
+                shortcutFired = true
+                vibrate()
+                onHotkey?.invoke(keys)
+                onFeedback?.invoke(
+                    TrackpadFeedback(
+                        "$fingerCount-Finger Swipe ${direction.replaceFirstChar { it.uppercase() }}",
+                        keys.joinToString(" + ") { k -> k.uppercase() }
+                    )
+                )
+            }
+        } else {
+            shortcutFired = true
+            onFeedback?.invoke(
+                TrackpadFeedback(
+                    "$fingerCount-Finger Swipe ${direction.replaceFirstChar { it.uppercase() }}",
+                    "Disabled"
+                )
+            )
         }
     }
 
@@ -451,7 +521,7 @@ class MultiTouchTrackpadView @JvmOverloads constructor(
 
         // 3. Minimal gesture guide
         canvas.drawText(
-            "1-finger move · 2-finger scroll & right click · 3-finger gesture",
+            "1-finger move · 2-finger scroll · 3 & 4-finger swipe",
             cx,
             h - 14f * dp,
             hintPaint

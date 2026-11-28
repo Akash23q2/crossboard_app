@@ -53,6 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -259,6 +260,13 @@ fun MainAppScreen(viewModel: CrossBoardViewModel) {
         )
     } else {
         var selectedTab by remember { mutableStateOf(MainSectionTab.CLIPBOARD) }
+        var isTrackpadTouching by remember { mutableStateOf(false) }
+
+        LaunchedEffect(selectedTab) {
+            if (selectedTab != MainSectionTab.REMOTE) {
+                isTrackpadTouching = false
+            }
+        }
 
         BackHandler(enabled = selectedTab != MainSectionTab.CLIPBOARD) {
             selectedTab = MainSectionTab.CLIPBOARD
@@ -285,7 +293,10 @@ fun MainAppScreen(viewModel: CrossBoardViewModel) {
                             .widthIn(max = 720.dp)
                             .statusBarsPadding()
                             .padding(horizontal = 10.dp)
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(
+                                state = rememberScrollState(),
+                                enabled = !isTrackpadTouching
+                            )
                     ) {
                         val context = LocalContext.current
                         val lifecycleOwner = LocalLifecycleOwner.current
@@ -349,7 +360,8 @@ fun MainAppScreen(viewModel: CrossBoardViewModel) {
                                     onSendMouseClick = { x, y, btn, sc -> viewModel.sendMouseClick(x, y, btn, sc) },
                                     onSendScroll = { dx, dy -> viewModel.sendScroll(dx, dy) },
                                     onSendHotkey = { keys -> viewModel.sendHotkey(keys) },
-                                    onToggleImmersiveTrackpad = { viewModel.setImmersiveTrackpad(true) }
+                                    onToggleImmersiveTrackpad = { viewModel.setImmersiveTrackpad(true) },
+                                    onTrackpadTouchActiveChanged = { active -> isTrackpadTouching = active }
                                 )
                             }
                             MainSectionTab.ACTIONS -> {

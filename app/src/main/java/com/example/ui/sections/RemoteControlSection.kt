@@ -38,6 +38,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,12 +82,17 @@ fun RemoteControlSection(
     onSendMouseClick: (Float, Float, String, Float) -> Unit,
     onSendScroll: (Int, Int) -> Unit,
     onSendHotkey: (List<String>) -> Unit,
-    onToggleImmersiveTrackpad: () -> Unit
+    onToggleImmersiveTrackpad: () -> Unit,
+    onTrackpadTouchActiveChanged: (Boolean) -> Unit = {}
 ) {
     var mode by remember { mutableStateOf(ControlMode.TRACKPAD) }
     var keyInputText by remember { mutableStateOf("") }
     var showGestureSettings by remember { mutableStateOf(false) }
     val extended = CrossBoardTheme.extendedColors
+
+    LaunchedEffect(Unit) {
+        onEnsureConnected()
+    }
 
     CyberCard(
         label = "Control Panel",
@@ -253,7 +259,8 @@ fun RemoteControlSection(
                     onMouseMove = onSendMouseMove,
                     onMouseClick = onSendMouseClick,
                     onScroll = onSendScroll,
-                    onHotkey = onSendHotkey
+                    onHotkey = onSendHotkey,
+                    onActiveTouchChanged = onTrackpadTouchActiveChanged
                 )
 
                         Row(

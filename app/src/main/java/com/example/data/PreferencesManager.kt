@@ -103,10 +103,7 @@ class PreferencesManager(context: Context) {
             val map = DEFAULT_GESTURES.toMutableMap()
             DEFAULT_GESTURES.keys.forEach { key ->
                 if (json.has(key)) {
-                    val value = json.optString(key, "").trim()
-                    if (value.isNotEmpty()) {
-                        map[key] = value
-                    }
+                    map[key] = json.optString(key, "").trim()
                 }
             }
             map

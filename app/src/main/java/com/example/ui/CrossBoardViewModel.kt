@@ -679,26 +679,32 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun sendKey(key: String) {
+        ensureRemoteConnected()
         client.sendKey(key)
     }
 
     fun sendType(text: String) {
+        ensureRemoteConnected()
         client.sendType(text)
     }
 
     fun sendMouseMove(x: Float, y: Float, scale: Float) {
+        ensureRemoteConnected()
         client.sendMouse(x, y, click = false, button = "left", scale = scale)
     }
 
     fun sendMouseClick(x: Float, y: Float, button: String, scale: Float) {
+        ensureRemoteConnected()
         client.sendMouse(x, y, click = true, button = button, scale = scale)
     }
 
     fun sendScroll(deltaX: Int, deltaY: Int) {
+        ensureRemoteConnected()
         client.sendScroll(deltaX, deltaY)
     }
 
     fun sendHotkey(keys: List<String>) {
+        ensureRemoteConnected()
         client.sendHotkey(keys)
     }
 

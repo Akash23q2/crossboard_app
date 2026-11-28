@@ -42,7 +42,8 @@ fun TrackpadSurface(
     onMouseClick: (x: Float, y: Float, button: String, scale: Float) -> Unit,
     onScroll: (deltaX: Int, deltaY: Int) -> Unit,
     onHotkey: (keys: List<String>) -> Unit,
-    hapticsEnabled: Boolean = true
+    hapticsEnabled: Boolean = true,
+    onActiveTouchChanged: ((Boolean) -> Unit)? = null
 ) {
     var feedback by remember { mutableStateOf<TrackpadFeedback?>(null) }
     var isActiveTouch by remember { mutableStateOf(false) }
@@ -84,7 +85,10 @@ fun TrackpadSurface(
                         this.onScroll = onScroll
                         this.onHotkey = onHotkey
                         this.onFeedback = { fb -> feedback = fb }
-                        this.onActiveTouchChanged = { active -> isActiveTouch = active }
+                        this.onActiveTouchChanged = { active ->
+                            isActiveTouch = active
+                            onActiveTouchChanged?.invoke(active)
+                        }
                         updateThemeColors(primaryArgb, mutedArgb, outlineArgb)
                     }
                 },
@@ -99,7 +103,10 @@ fun TrackpadSurface(
                     view.onScroll = onScroll
                     view.onHotkey = onHotkey
                     view.onFeedback = { fb -> feedback = fb }
-                    view.onActiveTouchChanged = { active -> isActiveTouch = active }
+                    view.onActiveTouchChanged = { active ->
+                        isActiveTouch = active
+                        onActiveTouchChanged?.invoke(active)
+                    }
                     view.updateThemeColors(primaryArgb, mutedArgb, outlineArgb)
                 },
                 modifier = Modifier.fillMaxSize()
