@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">CrossBoard</string>
+    <string name="notification_bg_channel_name">CrossBoard Background Service</string>
+    <string name="notification_bg_channel_desc">Shows when CrossBoard is running in the background with a quick Exit button</string>
+    <string name="notification_bg_title">CrossBoard running in background</string>
+    <string name="notification_bg_server_connected">Server connected</string>
+    <string name="notification_bg_server_disconnected">Server disconnected</string>
+    <string name="notification_connection_channel_name">Server Connection Alerts</string>
+    <string name="notification_connection_channel_desc">Notifies when CrossBoard connects to your server</string>
+    <string name="notification_server_connected_title">Server connected</string>
+    <string name="notification_server_connected_text">Connected to %1$s</string>
+    <string name="notification_server_connected_generic">Connected to CrossBoard server</string>
+    <string name="notification_action_exit">Exit</string>
+    <string name="toast_app_exited">CrossBoard exited</string>
+</resources>
+

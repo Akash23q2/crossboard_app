@@ -1,0 +1,6 @@
+{
+  "name": "CrossBoard",
+  "description": "Seamless native companion for CrossBoard to bridge clipboard, files, trackpad, and keyboard controls over LAN.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
