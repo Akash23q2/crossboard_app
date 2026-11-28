@@ -12,30 +12,35 @@ CrossBoard authenticates all phone-to-desktop HTTP and WebSocket communication u
 ## Pairing & Revocation Lifecycle
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'actorBkg': '#F3E8FF', 'actorBorder': '#7C3AED', 'actorTextColor': '#2E1065', 'actorLineColor': '#94A3B8', 'signalColor': '#475569', 'signalTextColor': '#1E293B', 'noteBkgColor': '#FEF3C7', 'noteBorderColor': '#D97706', 'noteTextColor': '#78350F', 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
 sequenceDiagram
     actor User
     participant App as CrossBoard Android
     participant Keystore as Android Keystore (AES-256-GCM)
     participant Server as CrossBoard Desktop Server
 
-    Note over User,Server: 1. Pairing Handshake
-    User->>Server: Opens Pair UI / displays 6-digit code or QR
-    User->>App: Enters code or scans QR
-    App->>Server: POST /pair {"code", "device_name", "platform": "android"}
-    Server->>Server: Validate code, mint JWT with {ver, pair_id}
-    Server-->>App: HTTP 200 {"token": "<jwt>", "ver": 2, "pair_id": "..."}
-    App->>Keystore: Encrypt and store JWT
-    App->>Server: GET /health (Authorization: Bearer <jwt>)
-    Server-->>App: HTTP 200 OK
-    App->>Server: WS /ws (Authorization: Bearer <jwt>)
-    Server-->>App: HTTP 101 Switching Protocols
+    rect rgba(220, 252, 231, 0.35)
+        Note over User,Server: 1. Pairing Handshake
+        User->>Server: Opens Pair UI / displays 6-digit code or QR
+        User->>App: Enters code or scans QR
+        App->>Server: POST /pair {"code", "device_name", "platform": "android"}
+        Server->>Server: Validate code, mint JWT with {ver, pair_id}
+        Server-->>App: HTTP 200 {"token": "<jwt>", "ver": 2, "pair_id": "..."}
+        App->>Keystore: Encrypt and store JWT
+        App->>Server: GET /health (Authorization: Bearer <jwt>)
+        Server-->>App: HTTP 200 OK
+        App->>Server: WS /ws (Authorization: Bearer <jwt>)
+        Server-->>App: HTTP 101 Switching Protocols
+    end
 
-    Note over User,Server: 2. Server-Side Revocation
-    User->>Server: Revoke devices (bumps current_version -> 3)
-    App->>Server: Any API call (Authorization: Bearer <v2 jwt>)
-    Server-->>App: HTTP 401 {"error": "token revoked"}
-    App->>Keystore: Clear stored JWT
-    App->>App: Close WebSocket & open Pair Dialog
+    rect rgba(255, 228, 230, 0.35)
+        Note over User,Server: 2. Server-Side Revocation
+        User->>Server: Revoke devices (bumps current_version -> 3)
+        App->>Server: Any API call (Authorization: Bearer <v2 jwt>)
+        Server-->>App: HTTP 401 {"error": "token revoked"}
+        App->>Keystore: Clear stored JWT
+        App->>App: Close WebSocket & open Pair Dialog
+    end
 ```
 
 ## 1. Pairing Endpoint

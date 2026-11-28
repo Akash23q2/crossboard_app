@@ -35,36 +35,49 @@ CrossBoard turns any Android phone and desktop computer into a unified workspace
 ## Feature Map
 
 ```mermaid
+%%{init: {'theme': 'base', 'flowchart': {'curve': 'basis', 'nodeSpacing': 26, 'rankSpacing': 52}, 'themeVariables': {'lineColor': '#94A3B8', 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
 flowchart LR
-    CB["CrossBoard Android"]
+    CB(["CrossBoard Android"]):::brand
 
-    CB --> Sync["Clipboard & Notifications"]
-    CB --> Input["Remote Input & Macros"]
-    CB --> Files["Files & Casting"]
-    CB --> Net["Discovery & Security"]
-    CB --> UX["Background & Design"]
+    CB --> Sync("Clipboard & Notifications"):::amberHead
+    CB --> Input("Remote Input & Macros"):::indigoHead
+    CB --> Files("Files & Casting"):::tealHead
+    CB --> Net("Discovery & Security"):::violetHead
+    CB --> UX("Background & Design"):::roseHead
 
-    Sync --> S1["Two-Way Pull & Push Clipboard"]
-    Sync --> S2["Android 10+ Silent Background Capture"]
-    Sync --> S3["Real-Time Notification Mirroring"]
+    Sync --> S1("Two-Way Pull & Push Clipboard"):::amberLeaf
+    Sync --> S2("Android 10+ Silent Background Capture"):::amberLeaf
+    Sync --> S3("Real-Time Notification Mirroring"):::amberLeaf
 
-    Input --> I1["Multi-Touch WebSocket Trackpad"]
-    Input --> I2["Fullscreen Immersive Trackpad Mode"]
-    Input --> I3["Live UTF-8 Keyboard & OS Quick Actions"]
+    Input --> I1("Multi-Touch WebSocket Trackpad"):::indigoLeaf
+    Input --> I2("Fullscreen Immersive Trackpad Mode"):::indigoLeaf
+    Input --> I3("Live UTF-8 Keyboard & OS Quick Actions"):::indigoLeaf
 
-    Files --> F1["Remote Desktop Directory Browser"]
-    Files --> F2["Streaming Downloads (MediaStore)"]
-    Files --> F3["Zero-Permission Uploads (SAF)"]
-    Files --> F4["Full-Screen & Per-App scrcpy Casting"]
+    Files --> F1("Remote Desktop Directory Browser"):::tealLeaf
+    Files --> F2("Streaming Downloads via MediaStore"):::tealLeaf
+    Files --> F3("Zero-Permission Uploads via SAF"):::tealLeaf
+    Files --> F4("Full-Screen & Per-App scrcpy Casting"):::tealLeaf
 
-    Net --> N1["Dual-Layer UDP + /24 HTTP Subnet Scan"]
-    Net --> N2["Auto DHCP IP Self-Healing + QR Pairing"]
-    Net --> N3["Cloudflare HTTPS/WSS Tunnel Support"]
-    Net --> N4["Versioned JWT + Keystore AES-256-GCM"]
+    Net --> N1("Dual-Layer UDP + /24 HTTP Subnet Scan"):::violetLeaf
+    Net --> N2("Auto DHCP IP Self-Healing + QR Pairing"):::violetLeaf
+    Net --> N3("Cloudflare HTTPS/WSS Tunnel Support"):::violetLeaf
+    Net --> N4("Versioned JWT + Keystore AES-256-GCM"):::violetLeaf
 
-    UX --> U1["Live Connection Status & Reconnect Alerts"]
-    UX --> U2["One-Tap Exit Foreground Service"]
-    UX --> U3["Material You Monet + 6 Custom Palettes"]
+    UX --> U1("Live Connection Status & Reconnect Alerts"):::roseLeaf
+    UX --> U2("One-Tap Exit Foreground Service"):::roseLeaf
+    UX --> U3("Material You Monet + 6 Custom Palettes"):::roseLeaf
+
+    classDef brand fill:#5D3A29,stroke:#3E2519,stroke-width:2px,color:#FFFFFF,font-weight:bold
+    classDef amberHead fill:#FEF3C7,stroke:#D97706,stroke-width:1.5px,color:#78350F,font-weight:bold
+    classDef amberLeaf fill:#FFFBEB,stroke:#F59E0B,stroke-width:1px,color:#451A03
+    classDef indigoHead fill:#E0E7FF,stroke:#4F46E5,stroke-width:1.5px,color:#312E81,font-weight:bold
+    classDef indigoLeaf fill:#EEF2FF,stroke:#818CF8,stroke-width:1px,color:#1E1B4B
+    classDef tealHead fill:#CCFBF1,stroke:#0D9488,stroke-width:1.5px,color:#134E4A,font-weight:bold
+    classDef tealLeaf fill:#F0FDFA,stroke:#2DD4BF,stroke-width:1px,color:#042F2E
+    classDef violetHead fill:#F3E8FF,stroke:#7C3AED,stroke-width:1.5px,color:#4C1D95,font-weight:bold
+    classDef violetLeaf fill:#FAF5FF,stroke:#A78BFA,stroke-width:1px,color:#2E1065
+    classDef roseHead fill:#FFE4E6,stroke:#E11D48,stroke-width:1.5px,color:#881337,font-weight:bold
+    classDef roseLeaf fill:#FFF1F2,stroke:#FB7185,stroke-width:1px,color:#4C0519
 ```
 
 ---
@@ -115,30 +128,31 @@ flowchart LR
 CrossBoard separates reactive UI state (`CrossBoardViewModel`) from dual-direction transport (`CrossBoardClient` outbound, `DeviceHttpServer` + `UdpDiscoveryResponder` inbound inside `CrossBoardServerService`).
 
 ```mermaid
+%%{init: {'theme': 'base', 'flowchart': {'curve': 'basis'}, 'themeVariables': {'lineColor': '#64748B', 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
 flowchart LR
     subgraph Android["Android Client (CrossBoard)"]
         direction TB
-        UI["Jetpack Compose UI\nClipboard | Trackpad | Actions | Files | Settings"]
-        VM["CrossBoardViewModel\nStateFlow + Coroutines"]
-        Keystore["SecureTokenStore\nAndroid Keystore AES-256-GCM"]
-        Client["CrossBoardClient\nOkHttp3 + JWT Interceptor + WebSocket"]
-        Scanner["SubnetScanner\nUDP/45454 + 48-Worker /24 Sweep"]
+        UI("Jetpack Compose UI\nClipboard | Trackpad | Actions | Files | Settings"):::uiNode
+        VM("CrossBoardViewModel\nStateFlow + Coroutines"):::vmNode
+        Keystore("SecureTokenStore\nAndroid Keystore AES-256-GCM"):::secNode
+        Client("CrossBoardClient\nOkHttp3 + JWT Interceptor + WebSocket"):::netNode
+        Scanner("SubnetScanner\nUDP/45454 + 48-Worker /24 Sweep"):::netNode
 
         subgraph Service["CrossBoardServerService (Foreground)"]
-            HTTP["DeviceHttpServer\nPort 80 / 8081"]
-            UDP["UdpDiscoveryResponder\nUDP 45454 (RFC-1918 only)"]
-            Monitor["Connection Health Monitor\nLive Notification + Alerts"]
-            Trampoline["TransparentClipboardReaderActivity\nAndroid 10+ Focus Capture"]
+            HTTP("DeviceHttpServer\nPort 80 / 8081"):::bgNode
+            UDP("UdpDiscoveryResponder\nUDP 45454 (RFC-1918 only)"):::bgNode
+            Monitor("Connection Health Monitor\nLive Notification + Alerts"):::bgNode
+            Trampoline("TransparentClipboardReaderActivity\nAndroid 10+ Focus Capture"):::amberNode
         end
 
-        Notif["NotificationListenerService\nSystem Notification Bridge"]
+        Notif("NotificationListenerService\nSystem Notification Bridge"):::roseNode
     end
 
     subgraph Desktop["Desktop CrossBoard Server"]
-        API["HTTP & WS Server (:8080)"]
-        OS["OS Clipboard & Input"]
-        FS["Shared Filesystem"]
-        Cast["ADB / scrcpy"]
+        API("HTTP & WS Server (:8080)"):::pcCore
+        OS("OS Clipboard & Input"):::pcLeaf
+        FS("Shared Filesystem"):::pcLeaf
+        Cast("ADB / scrcpy"):::pcLeaf
     end
 
     UI <--> VM
@@ -156,6 +170,20 @@ flowchart LR
     API --> OS
     API --> FS
     API --> Cast
+
+    style Android fill:#FAF7F5,stroke:#8B5A3C,stroke-width:1.5px,color:#3E2519
+    style Service fill:#EFF6FF,stroke:#3B82F6,stroke-width:1.5px,color:#1E3A8A
+    style Desktop fill:#F0FDF4,stroke:#16A34A,stroke-width:1.5px,color:#14532D
+
+    classDef uiNode fill:#5D3A29,stroke:#3E2519,stroke-width:1.5px,color:#FFFFFF
+    classDef vmNode fill:#E0E7FF,stroke:#4F46E5,stroke-width:1.5px,color:#1E1B4B
+    classDef secNode fill:#F3E8FF,stroke:#7C3AED,stroke-width:1.5px,color:#3B0764
+    classDef netNode fill:#E0F2FE,stroke:#0284C7,stroke-width:1.5px,color:#0C4A6E
+    classDef bgNode fill:#DBEAFE,stroke:#2563EB,stroke-width:1px,color:#1E3A8A
+    classDef amberNode fill:#FEF3C7,stroke:#D97706,stroke-width:1.5px,color:#78350F
+    classDef roseNode fill:#FFE4E6,stroke:#E11D48,stroke-width:1px,color:#881337
+    classDef pcCore fill:#15803D,stroke:#14532D,stroke-width:1.5px,color:#FFFFFF
+    classDef pcLeaf fill:#DCFCE7,stroke:#22C55E,stroke-width:1px,color:#14532D
 ```
 
 ---
@@ -167,18 +195,25 @@ flowchart LR
 Instead of dragging the full CrossBoard UI to the foreground whenever you press `Alt+V` on your desktop, CrossBoard launches an invisible, no-history trampoline window (`TransparentClipboardReaderActivity`), reads `ClipboardManager.primaryClip` upon focus acquisition, completes an awaiting `CompletableDeferred`, and closes with zero animation. If overlay focus is unavailable, it automatically falls back to an actionable notification (`Allow` / `Deny`).
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'actorBkg': '#EEF2FF', 'actorBorder': '#4F46E5', 'actorTextColor': '#1E1B4B', 'actorLineColor': '#94A3B8', 'signalColor': '#475569', 'signalTextColor': '#1E293B', 'activationBkgColor': '#FEF3C7', 'activationBorderColor': '#D97706', 'noteBkgColor': '#CCFBF1', 'noteBorderColor': '#0D9488', 'noteTextColor': '#134E4A', 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
 sequenceDiagram
     participant PC as Desktop (Alt+V)
     participant Bridge as DeviceHttpServer
     participant Trampoline as TransparentClipboardReaderActivity
     participant Clip as Android ClipboardManager
 
-    PC->>Bridge: GET /getclipboard
-    Bridge->>Trampoline: Launch translucent no-history window
-    Trampoline->>Clip: Read primaryClip on window focus
-    Clip-->>Trampoline: Clipboard text
-    Trampoline-->>Bridge: Complete deferred & finish() silently
-    Bridge-->>PC: HTTP 200 text/plain
+    rect rgba(224, 242, 254, 0.35)
+        PC->>+Bridge: GET /getclipboard
+        Bridge->>+Trampoline: Launch translucent no-history window
+    end
+    rect rgba(254, 243, 199, 0.4)
+        Trampoline->>Clip: Read primaryClip on window focus
+        Clip-->>Trampoline: Clipboard text
+    end
+    rect rgba(220, 252, 231, 0.4)
+        Trampoline-->>-Bridge: Complete deferred & finish() silently
+        Bridge-->>-PC: HTTP 200 text/plain
+    end
 ```
 
 ### 2. Dual-Layer Discovery with Pairing Gate
@@ -186,12 +221,20 @@ sequenceDiagram
 CrossBoard combines a sub-second UDP broadcast (`45454`) with a bounded 48-worker parallel `/24` HTTP sweep (`GET /discover`), strictly confined to private RFC-1918 subnets (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`). Broadcast datagrams never contain JWTs.
 
 ```mermaid
+%%{init: {'theme': 'base', 'flowchart': {'curve': 'basis'}, 'themeVariables': {'lineColor': '#64748B', 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
 flowchart TD
-    Scan(["Scan Local Network"]) --> Phase1["Phase 1: UDP Broadcast on 45454\n(~750ms, never transmits JWT in broadcast)"]
-    Phase1 --> Phase2["Phase 2: Parallel /24 HTTP Sweep\n(48 workers, GET /discover with Bearer JWT)"]
-    Phase2 --> Check{"Server verifies\nstored JWT?"}
-    Check -- "Valid (HTTP 200)" --> Auto["Badge: Paired\nServer updates phone IP automatically\nTap to connect immediately"]
-    Check -- "Unpaired or 401/403" --> Gate["Badge: Pair / Re-pair required\nTap opens PairDeviceDialog (POST /pair)"]
+    Scan(["Scan Local Network"]):::brand --> Phase1("Phase 1: UDP Broadcast on 45454\n~750ms — never transmits JWT in broadcast"):::skyNode
+    Phase1 --> Phase2("Phase 2: Parallel /24 HTTP Sweep\n48 workers — GET /discover with Bearer JWT"):::indigoNode
+    Phase2 --> Check{"Server verifies\nstored JWT?"}:::amberNode
+    Check -- "Valid (HTTP 200)" --> Auto("Badge: Paired\nServer updates phone IP automatically\nTap to connect immediately"):::pairedNode
+    Check -- "Unpaired or 401/403" --> Gate("Badge: Pair / Re-pair required\nTap opens PairDeviceDialog via POST /pair"):::gateNode
+
+    classDef brand fill:#5D3A29,stroke:#3E2519,stroke-width:2px,color:#FFFFFF,font-weight:bold
+    classDef skyNode fill:#E0F2FE,stroke:#0284C7,stroke-width:1.5px,color:#0C4A6E
+    classDef indigoNode fill:#E0E7FF,stroke:#4F46E5,stroke-width:1.5px,color:#312E81
+    classDef amberNode fill:#FEF3C7,stroke:#D97706,stroke-width:1.5px,color:#78350F,font-weight:bold
+    classDef pairedNode fill:#DCFCE7,stroke:#16A34A,stroke-width:1.5px,color:#14532D
+    classDef gateNode fill:#FFEDD5,stroke:#EA580C,stroke-width:1.5px,color:#7C2D12
 ```
 
 ### 3. Versioned JWT Security & Hardware-Backed Storage

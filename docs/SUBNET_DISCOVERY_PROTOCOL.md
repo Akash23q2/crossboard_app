@@ -11,16 +11,26 @@ CrossBoard implements a dual-layer local-network discovery protocol that finds s
 ## Discovery & Pairing Gate Flow
 
 ```mermaid
+%%{init: {'theme': 'base', 'flowchart': {'curve': 'basis'}, 'themeVariables': {'lineColor': '#64748B', 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
 flowchart TD
-    Start(["User taps Scan LAN"]) --> UDP["Phase 1: UDP Broadcast Probe\nPort 45454 (~750ms)\nNo JWT in broadcast"]
-    UDP --> UDPHit{"Server answered\nUDP probe?"}
-    UDPHit -- Yes --> Unicast["Unicast HTTP GET /discover\nwith Authorization: Bearer JWT\n(if paired)"]
-    UDPHit -- No --> Sweep["Phase 2: Bounded /24 HTTP Sweep\n48 concurrent workers\n450ms connect / 650ms read"]
+    Start(["User taps Scan LAN"]):::brand --> UDP("Phase 1: UDP Broadcast Probe\nPort 45454 (~750ms) — No JWT in broadcast"):::skyNode
+    UDP --> UDPHit{"Server answered\nUDP probe?"}:::amberNode
+    UDPHit -- Yes --> Unicast("Unicast HTTP GET /discover\nwith Authorization: Bearer JWT"):::tealNode
+    UDPHit -- No --> Sweep("Phase 2: Bounded /24 HTTP Sweep\n48 concurrent workers — 450ms connect / 650ms read"):::indigoNode
     Unicast --> Sweep
-    Sweep --> Parse["Parse JSON announcement\nFilter out role=client / is_app=true"]
-    Parse --> Gate{"Server verified\nstored JWT?"}
-    Gate -- "HTTP 200 & authorized=true" --> Paired["Show as 'Paired'\nTap connects & updates IP"]
-    Gate -- "Unpaired or HTTP 401/403" --> Unpaired["Show as 'Pair' / 'Re-pair required'\nTap opens PairDeviceDialog"]
+    Sweep --> Parse("Parse JSON announcement\nFilter out role=client / is_app=true"):::violetNode
+    Parse --> Gate{"Server verified\nstored JWT?"}:::amberNode
+    Gate -- "HTTP 200 & authorized=true" --> Paired("Show as Paired\nTap connects & updates IP"):::pairedNode
+    Gate -- "Unpaired or HTTP 401/403" --> Unpaired("Show as Pair / Re-pair required\nTap opens PairDeviceDialog"):::gateNode
+
+    classDef brand fill:#5D3A29,stroke:#3E2519,stroke-width:2px,color:#FFFFFF,font-weight:bold
+    classDef skyNode fill:#E0F2FE,stroke:#0284C7,stroke-width:1.5px,color:#0C4A6E
+    classDef tealNode fill:#CCFBF1,stroke:#0D9488,stroke-width:1.5px,color:#134E4A
+    classDef indigoNode fill:#E0E7FF,stroke:#4F46E5,stroke-width:1.5px,color:#312E81
+    classDef violetNode fill:#F3E8FF,stroke:#7C3AED,stroke-width:1.5px,color:#4C1D95
+    classDef amberNode fill:#FEF3C7,stroke:#D97706,stroke-width:1.5px,color:#78350F,font-weight:bold
+    classDef pairedNode fill:#DCFCE7,stroke:#16A34A,stroke-width:1.5px,color:#14532D
+    classDef gateNode fill:#FFEDD5,stroke:#EA580C,stroke-width:1.5px,color:#7C2D12
 ```
 
 ## Direction 1: Android Discovering Desktop Servers

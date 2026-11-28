@@ -5,30 +5,31 @@ CrossBoard is a bidirectional local-network companion client for Android built w
 ## High-Level System Topology
 
 ```mermaid
+%%{init: {'theme': 'base', 'flowchart': {'curve': 'basis'}, 'themeVariables': {'lineColor': '#64748B', 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
 flowchart TB
     subgraph Android["Android Device (CrossBoard App)"]
         direction TB
-        UI["Jetpack Compose UI\nMainActivity + 5 Sections + Immersive Trackpad"]
-        VM["CrossBoardViewModel\nStateFlow + Coroutine Orchestration"]
-        Store["PreferencesManager + SecureTokenStore\nAndroid Keystore AES-256-GCM"]
-        Client["CrossBoardClient\nOkHttp3 + Global JWT Interceptor + WebSocket"]
-        Scanner["SubnetScanner\nUDP/45454 + Bounded 48-Worker /24 Sweep"]
+        UI("Jetpack Compose UI\nMainActivity + 5 Sections + Immersive Trackpad"):::uiNode
+        VM("CrossBoardViewModel\nStateFlow + Coroutine Orchestration"):::vmNode
+        Store("PreferencesManager + SecureTokenStore\nAndroid Keystore AES-256-GCM"):::secNode
+        Client("CrossBoardClient\nOkHttp3 + Global JWT Interceptor + WebSocket"):::netNode
+        Scanner("SubnetScanner\nUDP/45454 + Bounded 48-Worker /24 Sweep"):::netNode
 
         subgraph BG["Background Bridge Process"]
-            Svc["CrossBoardServerService\nForeground Service (connectedDevice | dataSync)"]
-            Bridge["CrossBoardBridgeManager\nLifecycle + Health Monitor + Notifications"]
-            HTTP["DeviceHttpServer\nEmbedded ServerSocket (Port 80 / 8081)"]
-            UDP["UdpDiscoveryResponder\nUnicast RFC-1918 Responder (UDP 45454)"]
-            NotifSvc["CrossBoardNotificationListenerService\nSystem Notification Forwarding"]
-            ClipAct["TransparentClipboardReaderActivity\nTranslucent Zero-Disruption Focus Window"]
+            Svc("CrossBoardServerService\nForeground Service (connectedDevice | dataSync)"):::bgHead
+            Bridge("CrossBoardBridgeManager\nLifecycle + Health Monitor + Notifications"):::bgNode
+            HTTP("DeviceHttpServer\nEmbedded ServerSocket (Port 80 / 8081)"):::bgNode
+            UDP("UdpDiscoveryResponder\nUnicast RFC-1918 Responder (UDP 45454)"):::bgNode
+            NotifSvc("CrossBoardNotificationListenerService\nSystem Notification Forwarding"):::roseNode
+            ClipAct("TransparentClipboardReaderActivity\nTranslucent Zero-Disruption Focus Window"):::amberNode
         end
     end
 
     subgraph Desktop["Desktop CrossBoard Server (LAN / Tunnel)"]
-        API["HTTP & WebSocket API\nPort 8080 (or Cloudflare Tunnel)"]
-        PCClip["OS Clipboard + Input Injection\n(Mouse / Keyboard / Hotkeys)"]
-        FS["Shared Filesystem"]
-        Scrcpy["ADB / scrcpy Casting Controller"]
+        API("HTTP & WebSocket API\nPort 8080 (or Cloudflare Tunnel)"):::pcCore
+        PCClip("OS Clipboard + Input Injection\nMouse / Keyboard / Hotkeys"):::pcLeaf
+        FS("Shared Filesystem"):::pcLeaf
+        Scrcpy("ADB / scrcpy Casting Controller"):::pcLeaf
     end
 
     UI <--> VM
@@ -51,6 +52,21 @@ flowchart TB
     API --> PCClip
     API --> FS
     API --> Scrcpy
+
+    style Android fill:#FAF7F5,stroke:#8B5A3C,stroke-width:1.5px,color:#3E2519
+    style BG fill:#EFF6FF,stroke:#3B82F6,stroke-width:1.5px,color:#1E3A8A
+    style Desktop fill:#F0FDF4,stroke:#16A34A,stroke-width:1.5px,color:#14532D
+
+    classDef uiNode fill:#5D3A29,stroke:#3E2519,stroke-width:1.5px,color:#FFFFFF
+    classDef vmNode fill:#E0E7FF,stroke:#4F46E5,stroke-width:1.5px,color:#1E1B4B
+    classDef secNode fill:#F3E8FF,stroke:#7C3AED,stroke-width:1.5px,color:#3B0764
+    classDef netNode fill:#E0F2FE,stroke:#0284C7,stroke-width:1.5px,color:#0C4A6E
+    classDef bgHead fill:#2563EB,stroke:#1D4ED8,stroke-width:1.5px,color:#FFFFFF
+    classDef bgNode fill:#DBEAFE,stroke:#3B82F6,stroke-width:1px,color:#1E3A8A
+    classDef amberNode fill:#FEF3C7,stroke:#D97706,stroke-width:1.5px,color:#78350F
+    classDef roseNode fill:#FFE4E6,stroke:#E11D48,stroke-width:1px,color:#881337
+    classDef pcCore fill:#15803D,stroke:#14532D,stroke-width:1.5px,color:#FFFFFF
+    classDef pcLeaf fill:#DCFCE7,stroke:#22C55E,stroke-width:1px,color:#14532D
 ```
 
 ## Module Breakdown
@@ -75,6 +91,7 @@ Starting with Android 10 (API 29), the operating system blocks background servic
 CrossBoard solves this with a dedicated translucent trampoline activity (`TransparentClipboardReaderActivity`) configured with `Theme.Transparent`, `excludeFromRecents="true"`, `noHistory="true"`, and `taskAffinity=""`.
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'actorBkg': '#EEF2FF', 'actorBorder': '#4F46E5', 'actorTextColor': '#1E1B4B', 'actorLineColor': '#94A3B8', 'signalColor': '#475569', 'signalTextColor': '#1E293B', 'activationBkgColor': '#FEF3C7', 'activationBorderColor': '#D97706', 'fontFamily': 'Inter, system-ui, sans-serif'}}}%%
 sequenceDiagram
     participant PC as Desktop Server (Alt+V)
     participant HTTP as DeviceHttpServer
@@ -82,17 +99,23 @@ sequenceDiagram
     participant Trampoline as TransparentClipboardReaderActivity
     participant Android as Android ClipboardManager
 
-    PC->>HTTP: GET /getclipboard
-    HTTP->>Bridge: onGetClipboardRequested(clientIp)
-    Bridge->>Bridge: Create CompletableDeferred<String>
-    Bridge->>Trampoline: Start translucent window (FLAG_ACTIVITY_NEW_TASK)
-    Trampoline-->>Android: Acquires window focus (invisible overlay)
-    Trampoline->>Android: clipboardManager.primaryClip
-    Android-->>Trampoline: Clipboard text
-    Trampoline->>Bridge: Complete deferred with text
-    Trampoline->>Trampoline: finish() + overridePendingTransition(0, 0)
-    Bridge-->>HTTP: Return clipboard text (up to 15s wait)
-    HTTP-->>PC: HTTP 200 text/plain
+    rect rgba(224, 242, 254, 0.35)
+        PC->>+HTTP: GET /getclipboard
+        HTTP->>+Bridge: onGetClipboardRequested(clientIp)
+        Bridge->>Bridge: Create CompletableDeferred<String>
+    end
+    rect rgba(254, 243, 199, 0.4)
+        Bridge->>+Trampoline: Start translucent window (FLAG_ACTIVITY_NEW_TASK)
+        Trampoline-->>Android: Acquires window focus (invisible overlay)
+        Trampoline->>Android: clipboardManager.primaryClip
+        Android-->>Trampoline: Clipboard text
+        Trampoline->>Bridge: Complete deferred with text
+        Trampoline->>-Trampoline: finish() + overridePendingTransition(0, 0)
+    end
+    rect rgba(220, 252, 231, 0.4)
+        Bridge-->>-HTTP: Return clipboard text (up to 15s wait)
+        HTTP-->>-PC: HTTP 200 text/plain
+    end
 ```
 
 If Android blocks background activity launches (e.g., when "Display over other apps" is not granted), `CrossBoardBridgeManager` gracefully falls back to a high-priority actionable notification (`Allow` / `Deny`) backed by `ClipboardActionReceiver`, preserving the desktop request until the user approves or the timeout expires.
