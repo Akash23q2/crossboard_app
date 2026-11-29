@@ -237,4 +237,147 @@ class FileBrowserClientTest {
             executor.shutdownNow()
         }
     }
+
+    @Test
+    fun encodeFolderQueryParam_preservesSlashesAndEncodesSpacesAsPercent20() {
+        val client = CrossBoardClient()
+        assertEquals(".", client.encodeFolderQueryParam(""))
+        assertEquals(".", client.encodeFolderQueryParam("."))
+        assertEquals("Projects/My%20App/Sub%20Dir", client.encodeFolderQueryParam("Projects/My App/Sub Dir"))
+        assertEquals("Projects/My%20App/Sub%20Dir", client.encodeFolderQueryParam("Projects\\My App\\Sub Dir"))
+        assertEquals("/home/user/My%20Docs", client.encodeFolderQueryParam("/home/user/My Docs"))
+    }
+
+    @Test
+    fun parseFileListHtml_handlesNestedSubfoldersAcrossInteractiveMarkupVariants() {
+        val client = CrossBoardClient()
+        val html = """
+            <div>
+              <button onclick="browseFiles('docs/sub one')">sub one</button>
+              <a href="?folder=docs/sub%20two">sub two</a>
+              <a href="javascript:openFolder('docs/sub three')">sub three</a>
+              <a href="child/">child/</a>
+              <a onclick="openDir('docs/sub four')">sub four</a>
+              <a href="/getfile/docs/readme.txt">readme.txt</a>
+            </div>
+        """.trimIndent()
+
+        val items = client.parseFileListResponse(html, "text/html", "docs")
+        assertEquals(6, items.size)
+
+        val dirs = items.filter { it.isDirectory }
+        assertEquals(5, dirs.size)
+        assertEquals(
+            setOf("docs/child", "docs/sub four", "docs/sub one", "docs/sub three", "docs/sub two"),
+            dirs.map { it.path }.toSet()
+        )
+
+        val files = items.filter { !it.isDirectory }
+        assertEquals(1, files.size)
+        assertEquals("docs/readme.txt", files[0].path)
+    }
+
+    @Test
+    fun parseFileListJson_handlesCamelCaseAndNestedSubfolderPaths() {
+        val client = CrossBoardClient()
+        val json = """
+            {
+              "folders": [{"name": "2026", "path": "2026"}],
+              "entries": [
+                {"name": "Reports", "isDir": true},
+                {"name": "Drafts", "kind": "folder", "path": "/srv/shared/Drafts"},
+                {"name": "summary.pdf", "isDir": false, "path": "summary.pdf"}
+              ]
+            }
+        """.trimIndent()
+
+        val items = client.parseFileListResponse(json, "application/json", "work/q4")
+        assertEquals(4, items.size)
+
+        val byName = items.associateBy { it.name }
+        assertTrue(byName.getValue("2026").isDirectory)
+        assertEquals("work/q4/2026", byName.getValue("2026").path)
+
+        assertTrue(byName.getValue("Reports").isDirectory)
+        assertEquals("work/q4/Reports", byName.getValue("Reports").path)
+
+        assertTrue(byName.getValue("Drafts").isDirectory)
+        assertEquals("/srv/shared/Drafts", byName.getValue("Drafts").path)
+
+        assertEquals(false, byName.getValue("summary.pdf").isDirectory)
+        assertEquals("work/q4/summary.pdf", byName.getValue("summary.pdf").path)
+    }
+
+    @Test
+    fun endToEnd_nestedSubfolderTraversalPreservesSlashInQuery() = runBlocking {
+        val capturedLines = mutableListOf<String>()
+        val serverSocket = ServerSocket(0)
+        val port = serverSocket.localPort
+        val executor = Executors.newSingleThreadExecutor()
+
+        val serverTask = executor.submit {
+            repeat(2) {
+                serverSocket.accept().use { socket ->
+                    val input = BufferedInputStream(socket.getInputStream())
+                    val headerBuf = ByteArrayOutputStream()
+                    var prev3 = 0
+                    var prev2 = 0
+                    var prev1 = 0
+                    while (true) {
+                        val b = input.read()
+                        if (b == -1) break
+                        headerBuf.write(b)
+                        if (prev3 == '\r'.code && prev2 == '\n'.code && prev1 == '\r'.code && b == '\n'.code) break
+                        prev3 = prev2
+                        prev2 = prev1
+                        prev1 = b
+                    }
+                    val reqLine = headerBuf.toString(StandardCharsets.UTF_8.name()).substringBefore("\r\n")
+                    synchronized(capturedLines) { capturedLines.add(reqLine) }
+
+                    val resp = if (reqLine.contains("folder=parent/child%20dir")) {
+                        """{"files":[{"name":"deep.txt","isDir":false,"path":"parent/child dir/deep.txt"}]}"""
+                    } else {
+                        """{"files":[{"name":"child dir","isDir":true,"path":"parent/child dir"}]}"""
+                    }
+                    val respBytes = resp.toByteArray(StandardCharsets.UTF_8)
+                    val out = socket.getOutputStream()
+                    out.write(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${respBytes.size}\r\nConnection: close\r\n\r\n"
+                            .toByteArray(StandardCharsets.UTF_8)
+                    )
+                    out.write(respBytes)
+                    out.flush()
+                }
+            }
+        }
+
+        try {
+            val client = CrossBoardClient()
+            val baseUrl = "http://127.0.0.1:$port"
+
+            val parentRes = client.listFiles(baseUrl, "parent")
+            assertTrue("Parent list failed: ${parentRes.exceptionOrNull()}", parentRes.isSuccess)
+            val subFolder = parentRes.getOrThrow().single()
+            assertTrue(subFolder.isDirectory)
+            assertEquals("parent/child dir", subFolder.path)
+
+            val childRes = client.listFiles(baseUrl, subFolder.path)
+            assertTrue("Child list failed: ${childRes.exceptionOrNull()}", childRes.isSuccess)
+            val deepFile = childRes.getOrThrow().single()
+            assertEquals(false, deepFile.isDirectory)
+            assertEquals("parent/child dir/deep.txt", deepFile.path)
+
+            assertEquals(2, capturedLines.size)
+            assertTrue(capturedLines[0].startsWith("GET /listfiles?folder=parent "))
+            assertTrue(
+                "Expected raw slash and %20 in subfolder query, got: ${capturedLines[1]}",
+                capturedLines[1].startsWith("GET /listfiles?folder=parent/child%20dir ")
+            )
+        } finally {
+            serverSocket.close()
+            serverTask.cancel(true)
+            executor.shutdownNow()
+        }
+    }
 }

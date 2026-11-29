@@ -735,10 +735,14 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
         _currentFolder.value = target
         _filesError.value = null
 
-        val history = _folderHistory.value.toMutableList()
-        if (history.isEmpty() || history.last() != target) {
-            history.add(target)
-            _folderHistory.value = history
+        if (target == ".") {
+            _folderHistory.value = listOf(".")
+        } else {
+            val history = _folderHistory.value.toMutableList()
+            if (history.isEmpty() || history.last() != target) {
+                history.add(target)
+                _folderHistory.value = history
+            }
         }
 
         viewModelScope.launch {

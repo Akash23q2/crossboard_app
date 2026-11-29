@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
@@ -147,13 +148,26 @@ fun FileBrowserSection(
                         style = MaterialTheme.typography.labelSmall
                     )
                     Text(
-                        text = if (currentFolder == ".") "/ (root)" else "/$currentFolder",
+                        text = if (currentFolder == ".") "/ (root)" else if (currentFolder.startsWith("/")) currentFolder else "/$currentFolder",
                         color = MaterialTheme.colorScheme.primary,
                         fontSize = 12.sp,
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (currentFolder != "." && !isLoading) {
+                    Text(
+                        text = "Root",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clickable { onBrowseFolder(".") }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("file_browser_root_button")
                     )
                 }
 
@@ -284,7 +298,20 @@ fun FileBrowserSection(
                                 )
                             }
 
-                            if (!item.isDirectory) {
+                            if (item.isDirectory) {
+                                IconButton(
+                                    onClick = { onBrowseFolder(item.path) },
+                                    enabled = !isLoading,
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                        contentDescription = "Open folder ${item.name}",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            } else {
                                 IconButton(
                                     onClick = { onDownloadFile(item) },
                                     enabled = !isDownloading,

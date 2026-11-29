@@ -276,7 +276,8 @@ class CrossBoardClient(
     suspend fun listFiles(baseUrl: String, folder: String): Result<List<FileItem>> = withContext(Dispatchers.IO) {
         try {
             val root = normalizeUrl(baseUrl)
-            val encodedFolder = URLEncoder.encode(folder, "UTF-8")
+            val safeFolder = folder.trim().ifEmpty { "." }
+            val encodedFolder = encodeFolderQueryParam(safeFolder)
             val request = Request.Builder().url("$root/listfiles?folder=$encodedFolder").build()
             okHttpClient.newCall(request).execute().use { response ->
                 val body = response.body?.string() ?: ""
@@ -285,11 +286,27 @@ class CrossBoardClient(
                     return@withContext Result.failure(IOException(msg))
                 }
                 val contentType = response.header("Content-Type").orEmpty()
-                Result.success(parseFileListResponse(body, contentType, folder))
+                Result.success(parseFileListResponse(body, contentType, safeFolder))
             }
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    internal fun encodeFolderQueryParam(folder: String): String {
+        val trimmed = folder.replace('\\', '/').trim()
+        if (trimmed.isEmpty() || trimmed == ".") return "."
+        val hasLeadingSlash = trimmed.startsWith("/")
+        val segments = trimmed
+            .split("/")
+            .filter { it.isNotEmpty() && it != "." }
+            .map { segment ->
+                val decoded = safePathSegmentDecode(segment)
+                URLEncoder.encode(decoded, "UTF-8").replace("+", "%20")
+            }
+        if (segments.isEmpty()) return if (hasLeadingSlash) "/" else "."
+        val joined = segments.joinToString("/")
+        return if (hasLeadingSlash) "/$joined" else joined
     }
 
     internal fun parseFileListResponse(body: String, contentType: String, currentFolder: String): List<FileItem> {
@@ -310,7 +327,20 @@ class CrossBoardClient(
 
     private fun parseFileListJson(jsonStr: String, currentFolder: String): List<FileItem> {
         val items = mutableListOf<FileItem>()
-        val cleanFolder = normalizeRelativePath(currentFolder).let { if (it == ".") "" else it }
+        val cleanFolder = normalizeServerPath(currentFolder, preserveLeadingSlash = true).let {
+            if (it == ".") "" else it
+        }
+
+        fun optBooleanFlag(obj: JSONObject, key: String): Boolean {
+            if (!obj.has(key) || obj.isNull(key)) return false
+            val v = obj.opt(key)
+            return when (v) {
+                is Boolean -> v
+                is Number -> v.toInt() != 0
+                is String -> v.equals("true", ignoreCase = true) || v == "1"
+                else -> false
+            }
+        }
 
         fun addJsonEntry(entry: Any?, forceDirectory: Boolean? = null) {
             when (entry) {
@@ -318,41 +348,75 @@ class CrossBoardClient(
                     val rawName = entry.optString("name", "")
                         .ifBlank { entry.optString("filename", "") }
                         .ifBlank { entry.optString("title", "") }
+                        .ifBlank { entry.optString("label", "") }
                         .trim()
-                    val typeStr = entry.optString("type", "").trim().lowercase()
-                    val isDir = forceDirectory
-                        ?: (entry.optBoolean("is_dir", false) ||
-                            entry.optBoolean("isDirectory", false) ||
-                            entry.optBoolean("is_directory", false) ||
-                            entry.optBoolean("dir", false) ||
-                            typeStr == "dir" ||
-                            typeStr == "directory" ||
-                            typeStr == "folder" ||
-                            rawName.endsWith("/"))
-                    val cleanName = rawName.removeSuffix("/")
-                    if (cleanName.isBlank() || cleanName == "." || cleanName == "..") return
+                    val typeStr = entry.optString("type", "")
+                        .ifBlank { entry.optString("kind", "") }
+                        .ifBlank { entry.optString("entry_type", "") }
+                        .ifBlank { entry.optString("file_type", "") }
+                        .trim()
+                        .lowercase()
 
-                    val rawPath = entry.optString("path", "")
+                    val isDir = forceDirectory
+                        ?: (optBooleanFlag(entry, "is_dir") ||
+                            optBooleanFlag(entry, "isDir") ||
+                            optBooleanFlag(entry, "isdir") ||
+                            optBooleanFlag(entry, "isDirectory") ||
+                            optBooleanFlag(entry, "is_directory") ||
+                            optBooleanFlag(entry, "is_folder") ||
+                            optBooleanFlag(entry, "isFolder") ||
+                            optBooleanFlag(entry, "dir") ||
+                            (entry.opt("folder") is Boolean && entry.optBoolean("folder", false)) ||
+                            typeStr in setOf("dir", "directory", "folder", "d") ||
+                            rawName.endsWith("/"))
+
+                    val rawPathField = entry.optString("path", "")
                         .ifBlank { entry.optString("relative_path", "") }
                         .ifBlank { entry.optString("rel_path", "") }
                         .ifBlank { entry.optString("full_path", "") }
+                        .ifBlank { entry.optString("folder_path", "") }
+                        .ifBlank { entry.optString("href", "") }
+                        .ifBlank { entry.optString("url", "") }
                         .trim()
-                    val normalizedPath = if (rawPath.isNotBlank()) {
-                        normalizeRelativePath(rawPath)
-                    } else if (cleanFolder.isEmpty()) {
-                        cleanName
-                    } else {
-                        "$cleanFolder/$cleanName"
+
+                    val cleanName = rawName.removeSuffix("/").ifBlank {
+                        rawPathField.replace('\\', '/').trimEnd('/').substringAfterLast('/').trim()
                     }
-                    items.add(FileItem(name = cleanName, isDirectory = isDir, path = normalizedPath))
+                    if (cleanName.isBlank() || cleanName == "." || cleanName == "..") return
+
+                    val resolvedPath = if (rawPathField.isNotBlank()) {
+                        val queryMatch = Regex("[?&](?:folder|dir|path)=([^&#]+)", RegexOption.IGNORE_CASE)
+                            .find(rawPathField)
+                        when {
+                            queryMatch != null -> normalizeServerPath(
+                                decodePathSegments(queryMatch.groupValues[1]),
+                                preserveLeadingSlash = true
+                            )
+                            rawPathField.startsWith("/getfile/", ignoreCase = true) -> normalizeServerPath(
+                                decodePathSegments(rawPathField.substring("/getfile/".length).substringBefore("?")),
+                                preserveLeadingSlash = false
+                            )
+                            else -> {
+                                val normalized = normalizeServerPath(rawPathField, preserveLeadingSlash = true)
+                                if (!normalized.startsWith("/") && !normalized.contains("/") && cleanFolder.isNotEmpty()) {
+                                    joinFolderPath(cleanFolder, normalized)
+                                } else {
+                                    normalized
+                                }
+                            }
+                        }
+                    } else {
+                        joinFolderPath(cleanFolder, cleanName)
+                    }
+                    items.add(FileItem(name = cleanName, isDirectory = isDir, path = resolvedPath))
                 }
                 is String -> {
                     val trimmedName = entry.trim()
                     if (trimmedName.isBlank() || trimmedName == "." || trimmedName == "..") return
                     val isDir = forceDirectory ?: trimmedName.endsWith("/")
                     val cleanName = trimmedName.removeSuffix("/")
-                    val normalizedPath = if (cleanFolder.isEmpty()) cleanName else "$cleanFolder/$cleanName"
-                    items.add(FileItem(name = cleanName, isDirectory = isDir, path = normalizedPath))
+                    val resolvedPath = joinFolderPath(cleanFolder, cleanName)
+                    items.add(FileItem(name = cleanName, isDirectory = isDir, path = resolvedPath))
                 }
             }
         }
@@ -365,7 +429,11 @@ class CrossBoardClient(
                 }
             } else if (jsonStr.startsWith("{")) {
                 val obj = JSONObject(jsonStr)
-                val dirsArr = obj.optJSONArray("directories") ?: obj.optJSONArray("folders")
+                val dirsArr = obj.optJSONArray("directories")
+                    ?: obj.optJSONArray("folders")
+                    ?: obj.optJSONArray("dirs")
+                    ?: obj.optJSONArray("subfolders")
+                    ?: obj.optJSONArray("subdirs")
                 if (dirsArr != null) {
                     for (i in 0 until dirsArr.length()) {
                         addJsonEntry(dirsArr.opt(i), forceDirectory = true)
@@ -374,6 +442,9 @@ class CrossBoardClient(
                 val listArr = obj.optJSONArray("files")
                     ?: obj.optJSONArray("items")
                     ?: obj.optJSONArray("entries")
+                    ?: obj.optJSONArray("children")
+                    ?: obj.optJSONArray("list")
+                    ?: obj.optJSONArray("contents")
                     ?: obj.optJSONArray("data")
                 if (listArr != null) {
                     val onlyFiles = dirsArr != null
@@ -392,50 +463,92 @@ class CrossBoardClient(
 
     private fun parseFileListHtml(html: String, currentFolder: String): List<FileItem> {
         val items = mutableListOf<FileItem>()
-        val cleanFolder = normalizeRelativePath(currentFolder).let { if (it == ".") "" else it }
-        val anchorPattern = Pattern.compile(
-            "<a\\s+([^>]*?)href=[\"']([^\"']*)[\"']([^>]*?)>(.*?)</a>",
-            Pattern.CASE_INSENSITIVE or Pattern.DOTALL
+        val cleanFolder = normalizeServerPath(currentFolder, preserveLeadingSlash = true).let {
+            if (it == ".") "" else it
+        }
+
+        val jsFolderRegex = Regex(
+            "(?:browse|open|load|list|navigate|change|goTo|fetch|select|enter|view)(?:Files|Folder|Dir|Directory|Path)\\s*\\(\\s*['\"]([^'\"]+)['\"]",
+            RegexOption.IGNORE_CASE
         )
-        val matcher = anchorPattern.matcher(html)
+        val hrefAttrRegex = Regex("\\bhref\\s*=\\s*[\"']([^\"']*)[\"']", RegexOption.IGNORE_CASE)
+        val dataFolderAttrRegex = Regex("\\bdata-(?:folder|path|dir-path)\\s*=\\s*[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
+        val dataIsDirRegex = Regex("\\bdata-(?:is-dir|dir|is_dir)\\s*=\\s*[\"']?(?:true|1)[\"']?", RegexOption.IGNORE_CASE)
+        val dataTypeDirRegex = Regex("\\bdata-type\\s*=\\s*[\"'](?:dir|directory|folder)[\"']", RegexOption.IGNORE_CASE)
+        val classDirRegex = Regex("\\bclass\\s*=\\s*[\"'][^\"']*\\b(?:file-link-dir|folder|directory|dir-item|folder-item)\\b[^\"']*[\"']", RegexOption.IGNORE_CASE)
+        val folderQueryRegex = Regex("[?&](?:folder|dir|path)=([^&#]+)", RegexOption.IGNORE_CASE)
 
-        while (matcher.find()) {
-            val fullAttributes = (matcher.group(1) ?: "") + " " + (matcher.group(3) ?: "")
-            val rawHref = unescapeHtml(matcher.group(2) ?: "").trim()
-            val rawLabel = unescapeHtml(
-                (matcher.group(4) ?: "").replace(Regex("<[^>]*>"), "")
-            ).trim()
+        fun processElement(attrs: String, innerHtml: String) {
+            val rawHref = hrefAttrRegex.find(attrs)?.groupValues?.getOrNull(1)?.let { unescapeHtml(it).trim() }.orEmpty()
+            val rawLabel = unescapeHtml(innerHtml.replace(Regex("<[^>]*>"), "")).trim()
+            if (rawLabel.isBlank() || rawLabel == "." || rawLabel == ".." || rawLabel == "../" ||
+                rawLabel.equals("Parent Directory", ignoreCase = true)
+            ) return
 
-            if (rawLabel.isBlank() || rawLabel == "." || rawLabel == ".." || rawLabel == "../") continue
+            val jsMatch = jsFolderRegex.find(attrs) ?: jsFolderRegex.find(rawHref)
+            val queryMatch = folderQueryRegex.find(rawHref)
+            val dataFolderMatch = dataFolderAttrRegex.find(attrs)
 
-            val listFilesFolderMatch = Regex("[?&]folder=([^&#]+)", RegexOption.IGNORE_CASE).find(rawHref)
-            val isDirectory = fullAttributes.contains("file-link-dir", ignoreCase = true) ||
-                    rawLabel.endsWith("/") ||
-                    fullAttributes.contains("browseFiles", ignoreCase = true) ||
-                    (rawHref.contains("/listfiles", ignoreCase = true) && listFilesFolderMatch != null)
+            val hrefLooksLikeDir = rawHref.endsWith("/") && rawHref != "/" && !rawHref.startsWith("#") &&
+                !rawHref.startsWith("/getfile/", ignoreCase = true) && !rawHref.startsWith("getfile/", ignoreCase = true)
 
-            val cleanName = rawLabel.removeSuffix("/")
+            val isDirectory = classDirRegex.containsMatchIn(attrs) ||
+                dataIsDirRegex.containsMatchIn(attrs) ||
+                dataTypeDirRegex.containsMatchIn(attrs) ||
+                rawLabel.endsWith("/") ||
+                hrefLooksLikeDir ||
+                jsMatch != null ||
+                queryMatch != null
+
+            val cleanName = rawLabel.removeSuffix("/").trim()
+            if (cleanName.isEmpty() || cleanName == "." || cleanName == "..") return
+
             val path = if (isDirectory) {
-                val onclickMatch = Regex("browseFiles\\(['\"]([^'\"]+)['\"]\\)").find(fullAttributes)
-                val rawDirPath = onclickMatch?.groupValues?.getOrNull(1)?.let { unescapeHtml(it) }
-                    ?: listFilesFolderMatch?.groupValues?.getOrNull(1)?.let { safeUrlDecode(it) }
-                    ?: if (cleanFolder.isEmpty()) cleanName else "$cleanFolder/$cleanName"
-                normalizeRelativePath(rawDirPath)
+                val usableHrefDir = rawHref.isNotBlank() &&
+                    !rawHref.startsWith("#") &&
+                    !rawHref.startsWith("javascript:", ignoreCase = true) &&
+                    !rawHref.startsWith("/getfile/", ignoreCase = true) &&
+                    !rawHref.startsWith("getfile/", ignoreCase = true) &&
+                    rawHref != "/"
+                val rawDirPath = jsMatch?.groupValues?.getOrNull(1)?.let { unescapeJsString(unescapeHtml(it)) }
+                    ?: queryMatch?.groupValues?.getOrNull(1)?.let { decodePathSegments(safeUrlDecode(it)) }
+                    ?: dataFolderMatch?.groupValues?.getOrNull(1)?.let { unescapeHtml(it) }
+                    ?: if (usableHrefDir) {
+                        val stripped = rawHref.substringBefore("?")
+                            .removePrefix("/listfiles/")
+                            .removePrefix("listfiles/")
+                            .trimEnd('/')
+                        if (stripped.startsWith("/") || stripped.contains("/")) {
+                            decodePathSegments(stripped)
+                        } else {
+                            joinFolderPath(cleanFolder, safePathSegmentDecode(stripped))
+                        }
+                    } else {
+                        joinFolderPath(cleanFolder, stripDecorativeFolderPrefix(cleanName))
+                    }
+                normalizeServerPath(rawDirPath, preserveLeadingSlash = true)
             } else {
                 val extracted = when {
                     rawHref.startsWith("/getfile/", ignoreCase = true) -> rawHref.substring("/getfile/".length)
                     rawHref.startsWith("getfile/", ignoreCase = true) -> rawHref.substring("getfile/".length)
+                    rawHref.isNotBlank() && !rawHref.startsWith("#") && !rawHref.startsWith("javascript:", ignoreCase = true) -> rawHref
                     else -> ""
                 }
                 val decoded = if (extracted.isNotEmpty()) {
-                    decodePathSegments(extracted.substringBefore("?"))
+                    val noQuery = extracted.substringBefore("?")
+                    val segDecoded = decodePathSegments(noQuery)
+                    if (!segDecoded.contains("/") && cleanFolder.isNotEmpty()) {
+                        joinFolderPath(cleanFolder, segDecoded)
+                    } else {
+                        segDecoded
+                    }
                 } else {
-                    if (cleanFolder.isEmpty()) cleanName else "$cleanFolder/$cleanName"
+                    joinFolderPath(cleanFolder, cleanName)
                 }
-                normalizeRelativePath(decoded)
+                normalizeServerPath(decoded, preserveLeadingSlash = false)
             }
 
-            if (cleanName.isNotEmpty()) {
+            if (path.isNotEmpty()) {
                 items.add(
                     FileItem(
                         name = cleanName,
@@ -445,6 +558,31 @@ class CrossBoardClient(
                 )
             }
         }
+
+        // 1. Match all <a> elements (with or without href, e.g. <a onclick="browseFiles('sub')">)
+        val anchorPattern = Pattern.compile(
+            "<a\\b([^>]*)>(.*?)</a>",
+            Pattern.CASE_INSENSITIVE or Pattern.DOTALL
+        )
+        val anchorMatcher = anchorPattern.matcher(html)
+        while (anchorMatcher.find()) {
+            processElement(anchorMatcher.group(1).orEmpty(), anchorMatcher.group(2).orEmpty())
+        }
+
+        // 2. Match non-anchor clickable folder elements (e.g. <button/div/li onclick="browseFiles('sub')">)
+        val interactiveFolderPattern = Pattern.compile(
+            "<(button|div|li|span|td)\\b([^>]*(?:onclick|data-folder|data-path|file-link-dir)[^>]*)>(.*?)</\\1>",
+            Pattern.CASE_INSENSITIVE or Pattern.DOTALL
+        )
+        val interactiveMatcher = interactiveFolderPattern.matcher(html)
+        while (interactiveMatcher.find()) {
+            val attrs = interactiveMatcher.group(2).orEmpty()
+            val inner = interactiveMatcher.group(3).orEmpty()
+            // Skip container wrappers that already contain <a> children handled above
+            if (inner.contains("<a", ignoreCase = true)) continue
+            processElement(attrs, inner)
+        }
+
         return items
     }
 
@@ -460,20 +598,37 @@ class CrossBoardClient(
             }
     }
 
-    private fun normalizeRelativePath(path: String): String {
-        return path
-            .replace('\\', '/')
-            .trim()
+    private fun joinFolderPath(cleanParent: String, childName: String): String {
+        val cleanChild = childName.replace('\\', '/').trim().trimStart('/').trimEnd('/')
+        if (cleanParent.isEmpty() || cleanParent == ".") return cleanChild
+        if (cleanParent == "/") return "/$cleanChild"
+        return "${cleanParent.trimEnd('/')}/$cleanChild"
+    }
+
+    private fun normalizeServerPath(path: String, preserveLeadingSlash: Boolean): String {
+        val replaced = path.replace('\\', '/').trim()
+        if (replaced.isEmpty()) return ""
+        if (replaced == "/" && preserveLeadingSlash) return "/"
+        val hasLeadingSlash = preserveLeadingSlash && replaced.startsWith("/")
+        val trimmed = replaced
+            .replace(Regex("/+"), "/")
             .trimStart('/')
             .trimEnd('/')
+        return if (hasLeadingSlash) "/$trimmed" else trimmed
+    }
+
+    private fun normalizeRelativePath(path: String): String {
+        return normalizeServerPath(path, preserveLeadingSlash = false)
     }
 
     private fun decodePathSegments(rawPath: String): String {
-        return rawPath
-            .replace('\\', '/')
+        val replaced = rawPath.replace('\\', '/')
+        val hasLeadingSlash = replaced.startsWith("/")
+        val decoded = replaced
             .split("/")
             .filter { it.isNotEmpty() }
             .joinToString("/") { safePathSegmentDecode(it) }
+        return if (hasLeadingSlash) "/$decoded" else decoded
     }
 
     private fun safePathSegmentDecode(segment: String): String {
@@ -491,6 +646,17 @@ class CrossBoardClient(
         } catch (_: Exception) {
             value
         }
+    }
+
+    private fun stripDecorativeFolderPrefix(name: String): String {
+        return name.replace(Regex("^[\\uD83D\\uDCC1\\uDCC2\\uDDC2\\uFE0F\\s]+"), "").trim().ifEmpty { name }
+    }
+
+    private fun unescapeJsString(input: String): String {
+        return input
+            .replace("\\\\", "\\")
+            .replace("\\'", "'")
+            .replace("\\\"", "\"")
     }
 
     private fun unescapeHtml(input: String): String {
@@ -575,7 +741,7 @@ class CrossBoardClient(
         try {
             val root = normalizeUrl(baseUrl)
             val safeFolder = folder.ifBlank { "." }
-            val encodedFolder = URLEncoder.encode(safeFolder, "UTF-8")
+            val encodedFolder = encodeFolderQueryParam(safeFolder)
             val safeName = displayName.ifBlank { file.name }
             val requestBody = file.asRequestBody(mimeType.toMediaTypeOrNull())
             val multipart = MultipartBody.Builder()

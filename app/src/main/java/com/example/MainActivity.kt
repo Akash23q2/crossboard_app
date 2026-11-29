@@ -260,13 +260,7 @@ fun MainAppScreen(viewModel: CrossBoardViewModel) {
         )
     } else {
         var selectedTab by remember { mutableStateOf(MainSectionTab.CLIPBOARD) }
-        var isTrackpadTouching by remember { mutableStateOf(false) }
-
-        LaunchedEffect(selectedTab) {
-            if (selectedTab != MainSectionTab.REMOTE) {
-                isTrackpadTouching = false
-            }
-        }
+        val scrollState = rememberScrollState()
 
         BackHandler(enabled = selectedTab != MainSectionTab.CLIPBOARD) {
             selectedTab = MainSectionTab.CLIPBOARD
@@ -293,10 +287,7 @@ fun MainAppScreen(viewModel: CrossBoardViewModel) {
                             .widthIn(max = 720.dp)
                             .statusBarsPadding()
                             .padding(horizontal = 10.dp)
-                            .verticalScroll(
-                                state = rememberScrollState(),
-                                enabled = !isTrackpadTouching
-                            )
+                            .verticalScroll(scrollState)
                     ) {
                         val context = LocalContext.current
                         val lifecycleOwner = LocalLifecycleOwner.current
@@ -360,8 +351,7 @@ fun MainAppScreen(viewModel: CrossBoardViewModel) {
                                     onSendMouseClick = { x, y, btn, sc -> viewModel.sendMouseClick(x, y, btn, sc) },
                                     onSendScroll = { dx, dy -> viewModel.sendScroll(dx, dy) },
                                     onSendHotkey = { keys -> viewModel.sendHotkey(keys) },
-                                    onToggleImmersiveTrackpad = { viewModel.setImmersiveTrackpad(true) },
-                                    onTrackpadTouchActiveChanged = { active -> isTrackpadTouching = active }
+                                    onToggleImmersiveTrackpad = { viewModel.setImmersiveTrackpad(true) }
                                 )
                             }
                             MainSectionTab.ACTIONS -> {
