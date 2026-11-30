@@ -380,4 +380,111 @@ class FileBrowserClientTest {
             executor.shutdownNow()
         }
     }
+
+    @Test
+    fun parseFileListHtml_joinsBareSubchildFolderWithCurrentFolderAndStripsFolderEmoji() {
+        val client = CrossBoardClient()
+        val html = """
+            <ul>
+              <li><a href="#" class="file-link-dir" onclick="browseFiles('nested child')">📁 nested child/</a></li>
+              <li><a href="?folder=deep">📂 deep/</a></li>
+              <li><a href="/listfiles?folder=gradia-capture/already-nested">already-nested/</a></li>
+            </ul>
+        """.trimIndent()
+
+        val items = client.parseFileListResponse(html, "text/html", "gradia-capture")
+        assertEquals(3, items.size)
+
+        val byName = items.associateBy { it.name }
+        assertEquals("gradia-capture/nested child", byName.getValue("nested child").path)
+        assertEquals("gradia-capture/deep", byName.getValue("deep").path)
+        assertEquals("gradia-capture/already-nested", byName.getValue("already-nested").path)
+        assertTrue(items.all { it.isDirectory })
+    }
+
+    @Test
+    fun sessionPreservedOnNetworkErrorsAndCaptivePortal401_revokedOnlyOnServerJwtDenial() = runBlocking {
+        val revokedReasons = mutableListOf<String>()
+        val serverSocket = ServerSocket(0)
+        val port = serverSocket.localPort
+        val executor = Executors.newSingleThreadExecutor()
+
+        val serverTask = executor.submit {
+            repeat(3) { idx ->
+                serverSocket.accept().use { socket ->
+                    val input = BufferedInputStream(socket.getInputStream())
+                    var prev3 = 0
+                    var prev2 = 0
+                    var prev1 = 0
+                    while (true) {
+                        val b = input.read()
+                        if (b == -1) break
+                        if (prev3 == '\r'.code && prev2 == '\n'.code && prev1 == '\r'.code && b == '\n'.code) break
+                        prev3 = prev2
+                        prev2 = prev1
+                        prev1 = b
+                    }
+                    val out = socket.getOutputStream()
+                    when (idx) {
+                        0 -> {
+                            // Router Basic Auth 401 on a different Wi-Fi network
+                            val body = "<html><head><title>Router Login</title></head><body>Auth Required</body></html>"
+                            val bytes = body.toByteArray(StandardCharsets.UTF_8)
+                            out.write(
+                                "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"Router\"\r\nContent-Type: text/html\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+                                    .toByteArray(StandardCharsets.UTF_8)
+                            )
+                            out.write(bytes)
+                        }
+                        1 -> {
+                            // Captive portal HTML 401 without CrossBoard JWT markers
+                            val body = "<!DOCTYPE html><html><head></head><body>Sign in to Wi-Fi</body></html>"
+                            val bytes = body.toByteArray(StandardCharsets.UTF_8)
+                            out.write(
+                                "HTTP/1.1 401 Unauthorized\r\nContent-Type: text/html\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+                                    .toByteArray(StandardCharsets.UTF_8)
+                            )
+                            out.write(bytes)
+                        }
+                        else -> {
+                            // Genuine CrossBoard server JWT denial
+                            val body = """{"error":"token version revoked"}"""
+                            val bytes = body.toByteArray(StandardCharsets.UTF_8)
+                            out.write(
+                                "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+                                    .toByteArray(StandardCharsets.UTF_8)
+                            )
+                            out.write(bytes)
+                        }
+                    }
+                    out.flush()
+                }
+            }
+        }
+
+        try {
+            val client = CrossBoardClient(
+                tokenProvider = { "valid.jwt.token" },
+                onUnauthorized = { reason -> revokedReasons.add(reason) }
+            )
+            val baseUrl = "http://127.0.0.1:$port"
+
+            // 1. Router Basic Auth 401 -> MUST NOT revoke session
+            client.checkHealth(baseUrl)
+            assertEquals(0, revokedReasons.size)
+
+            // 2. Captive portal HTML 401 -> MUST NOT revoke session
+            client.checkHealth(baseUrl)
+            assertEquals(0, revokedReasons.size)
+
+            // 3. Genuine CrossBoard JSON 401 -> MUST revoke session
+            client.checkHealth(baseUrl)
+            assertEquals(1, revokedReasons.size)
+            assertTrue(revokedReasons[0].contains("revoked", ignoreCase = true))
+        } finally {
+            serverSocket.close()
+            serverTask.cancel(true)
+            executor.shutdownNow()
+        }
+    }
 }

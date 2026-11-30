@@ -46,15 +46,17 @@ class CrossBoardClient(
                 .header("is_app", "true")
                 .header("X-Is-App", "true")
 
+            var sentJwt: String? = null
             if (!skipAuth) {
                 val jwt = tokenProvider()?.trim()
                 if (!jwt.isNullOrEmpty()) {
+                    sentJwt = jwt
                     requestBuilder.header("Authorization", "Bearer $jwt")
                 }
             }
 
             val response = chain.proceed(requestBuilder.build())
-            if (!skipAuth && response.code == 401) {
+            if (!skipAuth && isServerJwtDenial(response, sentJwt)) {
                 val errMsg = try {
                     parseServerErrorMessage(
                         response.peekBody(4096).string(),
@@ -99,6 +101,42 @@ class CrossBoardClient(
             clean = clean.replace(":8080", "")
         }
         return clean
+    }
+
+    /**
+     * Returns true ONLY when the CrossBoard server explicitly rejects a JWT we actually sent.
+     * Prevents losing or revoking a paired session when switching networks (e.g. captive portals,
+     * router Basic/Digest auth on a reused LAN IP, or transient connectivity errors).
+     */
+    internal fun isServerJwtDenial(response: Response?, sentJwt: String?): Boolean {
+        if (response == null || response.code != 401) return false
+        if (sentJwt.isNullOrBlank()) return false
+
+        val wwwAuth = response.header("WWW-Authenticate")?.trim().orEmpty()
+        if (wwwAuth.startsWith("Basic", ignoreCase = true) ||
+            wwwAuth.startsWith("Digest", ignoreCase = true) ||
+            wwwAuth.startsWith("NTLM", ignoreCase = true)
+        ) {
+            return false
+        }
+
+        val bodyPreview = try {
+            response.peekBody(4096).string().trim()
+        } catch (_: Exception) {
+            ""
+        }
+        val lowerBody = bodyPreview.lowercase()
+        val isGenericHtmlPage = lowerBody.startsWith("<!doctype html") ||
+            lowerBody.startsWith("<html") ||
+            lowerBody.contains("<head>")
+        if (isGenericHtmlPage) {
+            val mentionsCrossBoardJwt = lowerBody.contains("crossboard") ||
+                lowerBody.contains("jwt") ||
+                lowerBody.contains("token") ||
+                lowerBody.contains("pair")
+            if (!mentionsCrossBoardJwt) return false
+        }
+        return true
     }
 
     private fun parseServerErrorMessage(rawBody: String, fallback: String): String {
@@ -500,7 +538,8 @@ class CrossBoardClient(
                 jsMatch != null ||
                 queryMatch != null
 
-            val cleanName = rawLabel.removeSuffix("/").trim()
+            val rawCleanName = rawLabel.removeSuffix("/").trim()
+            val cleanName = if (isDirectory) stripDecorativeFolderPrefix(rawCleanName) else rawCleanName
             if (cleanName.isEmpty() || cleanName == "." || cleanName == "..") return
 
             val path = if (isDirectory) {
@@ -518,15 +557,22 @@ class CrossBoardClient(
                             .removePrefix("/listfiles/")
                             .removePrefix("listfiles/")
                             .trimEnd('/')
-                        if (stripped.startsWith("/") || stripped.contains("/")) {
-                            decodePathSegments(stripped)
-                        } else {
-                            joinFolderPath(cleanFolder, safePathSegmentDecode(stripped))
-                        }
+                        decodePathSegments(stripped)
                     } else {
-                        joinFolderPath(cleanFolder, stripDecorativeFolderPrefix(cleanName))
+                        cleanName
                     }
-                normalizeServerPath(rawDirPath, preserveLeadingSlash = true)
+                val normalized = normalizeServerPath(rawDirPath, preserveLeadingSlash = true)
+                if (!normalized.startsWith("/") &&
+                    !normalized.contains("/") &&
+                    normalized.isNotEmpty() &&
+                    normalized != "." &&
+                    cleanFolder.isNotEmpty() &&
+                    normalized != cleanFolder
+                ) {
+                    joinFolderPath(cleanFolder, normalized)
+                } else {
+                    normalized
+                }
             } else {
                 val extracted = when {
                     rawHref.startsWith("/getfile/", ignoreCase = true) -> rawHref.substring("/getfile/".length)
@@ -606,10 +652,13 @@ class CrossBoardClient(
     }
 
     private fun normalizeServerPath(path: String, preserveLeadingSlash: Boolean): String {
-        val replaced = path.replace('\\', '/').trim()
+        var replaced = path.replace('\\', '/').trim()
         if (replaced.isEmpty()) return ""
         if (replaced == "/" && preserveLeadingSlash) return "/"
         val hasLeadingSlash = preserveLeadingSlash && replaced.startsWith("/")
+        while (replaced.startsWith("./")) {
+            replaced = replaced.removePrefix("./")
+        }
         val trimmed = replaced
             .replace(Regex("/+"), "/")
             .trimStart('/')
@@ -649,7 +698,10 @@ class CrossBoardClient(
     }
 
     private fun stripDecorativeFolderPrefix(name: String): String {
-        return name.replace(Regex("^[\\uD83D\\uDCC1\\uDCC2\\uDDC2\\uFE0F\\s]+"), "").trim().ifEmpty { name }
+        return name
+            .replace(Regex("^(?:\\uD83D\\uDCC1|\\uD83D\\uDCC2|\\uD83D\\uDDC2\\uFE0F?|\\s)+"), "")
+            .trim()
+            .ifEmpty { name }
     }
 
     private fun unescapeJsString(input: String): String {
@@ -998,7 +1050,8 @@ class CrossBoardClient(
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 Log.e("CrossBoardClient", "WS Failure: ${t.message}", t)
-                if (response?.code == 401) {
+                val sentJwt = tokenProvider()?.trim()
+                if (isServerJwtDenial(response, sentJwt)) {
                     onUnauthorized?.invoke("WebSocket unauthorized (HTTP 401)")
                     _wsState.value = WsState.Error("Unauthorized — pair required")
                 } else {

@@ -135,6 +135,8 @@ class MultiTouchTrackpadView @JvmOverloads constructor(
         }
     }
 
+    private val trackedPointerIds = linkedSetOf<Long>()
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         parent?.requestDisallowInterceptTouchEvent(true)
         return super.dispatchTouchEvent(event)
@@ -162,28 +164,68 @@ class MultiTouchTrackpadView @JvmOverloads constructor(
 
         when (action) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                engine.onPointerDown(
-                    changedPointer = changed,
-                    allActive = extractPointers(event),
+                if (action == MotionEvent.ACTION_DOWN) {
+                    trackedPointerIds.clear()
+                    try {
+                        requestUnbufferedDispatch(event)
+                    } catch (_: Throwable) {
+                    }
+                }
+                val allActive = extractPointers(event)
+                // Collect ALL newly arrived pointers in this frame (supports concurrent N-finger drops)
+                val newlyDown = allActive.filter { it.id !in trackedPointerIds }.ifEmpty { listOf(changed) }
+                trackedPointerIds.clear()
+                allActive.forEach { trackedPointerIds.add(it.id) }
+                engine.onPointersDown(
+                    newlyDown = newlyDown,
+                    allActive = allActive,
                     eventTime = event.eventTime
                 )
             }
             MotionEvent.ACTION_MOVE -> {
+                val allActive = extractPointers(event)
+                val newlyDown = allActive.filter { it.id !in trackedPointerIds }
+                if (newlyDown.isNotEmpty()) {
+                    allActive.forEach { trackedPointerIds.add(it.id) }
+                    engine.onPointersDown(
+                        newlyDown = newlyDown,
+                        allActive = allActive,
+                        eventTime = event.eventTime
+                    )
+                }
                 engine.onPointersMove(
-                    allActive = extractPointers(event),
+                    allActive = allActive,
                     eventTime = event.eventTime,
                     surfaceWidth = width.toFloat(),
                     surfaceHeight = height.toFloat()
                 )
             }
             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
-                engine.onPointerUp(
-                    liftedPointer = changed,
-                    remainingActive = extractPointers(event, excludeIndex = actionIndex),
+                val remaining = extractPointers(event, excludeIndex = actionIndex)
+                val remainingIds = remaining.mapTo(HashSet()) { it.id }
+                val lifted = buildList {
+                    add(changed)
+                    // Include any pointer missing from remaining that was still tracked
+                    if (action == MotionEvent.ACTION_UP) {
+                        for (i in 0 until event.pointerCount) {
+                            if (i == actionIndex) continue
+                            val id = event.getPointerId(i).toLong()
+                            if (id !in remainingIds) {
+                                add(TrackpadPointer(id, event.getX(i), event.getY(i)))
+                            }
+                        }
+                    }
+                }
+                trackedPointerIds.clear()
+                remaining.forEach { trackedPointerIds.add(it.id) }
+                engine.onPointersUp(
+                    liftedPointers = lifted,
+                    remainingActive = remaining,
                     eventTime = event.eventTime
                 )
             }
             MotionEvent.ACTION_CANCEL -> {
+                trackedPointerIds.clear()
                 engine.onCancel(event.eventTime)
             }
         }

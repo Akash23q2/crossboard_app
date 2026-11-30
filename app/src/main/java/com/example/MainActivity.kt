@@ -229,6 +229,7 @@ fun MainAppScreen(viewModel: CrossBoardViewModel) {
     val folderHistory by viewModel.folderHistory.collectAsState()
     val isFilesLoading by viewModel.isFilesLoading.collectAsState()
     val isUploadingFile by viewModel.isUploadingFile.collectAsState()
+    val uploadProgressText by viewModel.uploadProgressText.collectAsState()
     val isDownloadingFile by viewModel.isDownloadingFile.collectAsState()
     val filesError by viewModel.filesError.collectAsState()
 
@@ -369,12 +370,13 @@ fun MainAppScreen(viewModel: CrossBoardViewModel) {
                                     canGoBack = folderHistory.size > 1,
                                     isLoading = isFilesLoading,
                                     isUploading = isUploadingFile,
+                                    uploadProgressText = uploadProgressText,
                                     isDownloading = isDownloadingFile,
                                     filesError = filesError,
                                     onBrowseFolder = { viewModel.browseFolder(it) },
                                     onNavigateBack = { viewModel.navigateBackFolder() },
                                     onDownloadFile = { viewModel.downloadFile(it) },
-                                    onUploadUri = { uri, folder -> viewModel.uploadFileUri(uri, folder) },
+                                    onUploadUris = { uris, folder -> viewModel.uploadFileUris(uris, folder) },
                                     onShowToast = { msg, ok -> viewModel.showToast(msg, ok) }
                                 )
                             }

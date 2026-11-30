@@ -17,6 +17,7 @@
 </p>
 
 <p align="center">
+  <a href="#screenshots">Screenshots</a> &bull;
   <a href="#feature-map">Feature Map</a> &bull;
   <a href="#crossboard-vs-kde-connect-vs-microsoft-phone-link">Comparison</a> &bull;
   <a href="#architecture">Architecture</a> &bull;
@@ -29,6 +30,33 @@
 ---
 
 CrossBoard turns any Android phone and desktop computer into a unified workspace with zero cloud accounts, zero vendor lock-in, and zero telemetry. By combining an outbound authenticated HTTP/WebSocket client with an embedded background HTTP bridge and UDP discovery responder inside an Android Foreground Service, CrossBoard delivers reliable two-way automation on any Wi-Fi network or remote Cloudflare tunnel.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/assets/screenshots/clipboard_sync.jpg" alt="Bidirectional Clipboard Sync" width="100%" /><br />
+      <strong>Clipboard Sync</strong><br />
+      <sub>Pull and push clipboards over LAN or tunnel with live server status</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/assets/screenshots/quick_actions.jpg" alt="Quick Actions and Media Controls" width="100%" /><br />
+      <strong>Quick Actions &amp; Media</strong><br />
+      <sub>Live desktop volume, brightness, playback, and shortcut macros</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/assets/screenshots/remote_cast.jpg" alt="Remote Screen and App Casting" width="100%" /><br />
+      <strong>Remote Cast (scrcpy)</strong><br />
+      <sub>Full-screen or single-app casting with screen-off mode</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/assets/screenshots/app_cast_picker.jpg" alt="Per-App Casting Picker" width="100%" /><br />
+      <strong>Per-App Virtual Display</strong><br />
+      <sub>Search and stream any installed Android app to your desktop</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 

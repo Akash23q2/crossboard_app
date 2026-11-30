@@ -402,4 +402,24 @@ class TrackpadGestureTest {
             hotkeys
         )
     }
+
+    @Test
+    fun motionEventView_concurrentAllFingersInInitialActionDown_registersAndSwipes() {
+        val (view, hotkeys, feedbacks) = createTrackpad()
+        val t0 = 9000L
+        val start = listOf(Pair(200f, 350f), Pair(270f, 350f), Pair(340f, 350f), Pair(410f, 350f))
+
+        // All 4 pointers arrive simultaneously in the initial ACTION_DOWN MotionEvent
+        view.dispatchTouchEvent(buildMultiTouchEvent(t0, t0, MotionEvent.ACTION_DOWN, start))
+        assertTrue(
+            "Expected immediate 4-Finger Input feedback on concurrent drop, got: $feedbacks",
+            feedbacks.any { it.title == "4-Finger Input" }
+        )
+
+        val moved = start.map { (x, y) -> Pair(x, y - 40f) }
+        view.dispatchTouchEvent(buildMultiTouchEvent(t0, t0 + 30L, MotionEvent.ACTION_MOVE, moved))
+        view.dispatchTouchEvent(buildMultiTouchEvent(t0, t0 + 50L, MotionEvent.ACTION_UP, moved))
+
+        assertEquals(listOf(listOf("ctrl", "alt", "up")), hotkeys)
+    }
 }

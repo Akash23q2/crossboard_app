@@ -56,25 +56,26 @@ fun FileBrowserSection(
     canGoBack: Boolean,
     isLoading: Boolean,
     isUploading: Boolean,
+    uploadProgressText: String? = null,
     isDownloading: Boolean,
     filesError: String?,
     onBrowseFolder: (String) -> Unit,
     onNavigateBack: () -> Unit,
     onDownloadFile: (FileItem) -> Unit,
-    onUploadUri: (Uri, String) -> Unit,
+    onUploadUris: (List<Uri>, String) -> Unit,
     onShowToast: (String, Boolean) -> Unit
 ) {
     val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            onUploadUri(uri, currentFolder)
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            onUploadUris(uris, currentFolder)
         }
     }
 
     CyberCard(label = "File Browser") {
         Text(
-            text = "Browse, download, and upload files on your connected computer.",
+            text = "Browse, download, and upload single or multiple files on your connected computer.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(bottom = 14.dp)
@@ -110,7 +111,7 @@ fun FileBrowserSection(
         }
 
         CyberButton(
-            text = if (isUploading) "Uploading..." else "Upload File",
+            text = if (isUploading) (uploadProgressText ?: "Uploading...") else "Upload Files",
             icon = Icons.Outlined.Upload,
             onClick = {
                 try {

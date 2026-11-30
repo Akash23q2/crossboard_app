@@ -2,6 +2,9 @@ package com.example.ui
 
 import android.app.Application
 import android.content.ContentValues
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -99,6 +102,9 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
     private val _isUploadingFile = MutableStateFlow(false)
     val isUploadingFile: StateFlow<Boolean> = _isUploadingFile.asStateFlow()
 
+    private val _uploadProgressText = MutableStateFlow<String?>(null)
+    val uploadProgressText: StateFlow<String?> = _uploadProgressText.asStateFlow()
+
     private val _isDownloadingFile = MutableStateFlow(false)
     val isDownloadingFile: StateFlow<Boolean> = _isDownloadingFile.asStateFlow()
 
@@ -165,11 +171,40 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
 
     private var healthPollingJob: Job? = null
     private var subnetScanJob: Job? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     init {
         com.example.service.CrossBoardBridgeManager.initialize(application)
         com.example.service.CrossBoardServerService.start(application)
         startHealthPolling()
+        registerNetworkChangeObserver(application)
+    }
+
+    /**
+     * Observes network transitions (Wi-Fi <-> Hotspot <-> Cellular) without ever clearing or
+     * revoking the stored pairing JWT. Session remains intact until the server explicitly denies it.
+     */
+    private fun registerNetworkChangeObserver(application: Application) {
+        try {
+            val cm = application.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    // Refresh health & local IP on network recovery while keeping JWT session intact
+                    viewModelScope.launch {
+                        delay(800L)
+                        checkHealth()
+                    }
+                }
+
+                override fun onLost(network: Network) {
+                    // Never clear or revoke JWT session on network loss; only reflect health on next check
+                }
+            }
+            cm.registerDefaultNetworkCallback(callback)
+            networkCallback = callback
+        } catch (e: Exception) {
+            Log.w("CrossBoardVM", "Unable to register network observer: ${e.message}")
+        }
     }
 
     fun setUseMonetDynamicColor(enabled: Boolean) {
@@ -867,6 +902,11 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun uploadFileUri(uri: Uri, folder: String) {
+        uploadFileUris(listOf(uri), folder)
+    }
+
+    fun uploadFileUris(uris: List<Uri>, folder: String) {
+        if (uris.isEmpty()) return
         if (_isUploadingFile.value) {
             showToast("Upload already in progress", false)
             return
@@ -874,46 +914,83 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             _isUploadingFile.value = true
             val app = getApplication<Application>()
-            var tempFile: File? = null
+            val total = uris.size
+            var successCount = 0
+            var lastError: String? = null
+            var lastUploadedName = ""
+
             try {
-                val (displayName, mimeType, copiedFile) = withContext(Dispatchers.IO) {
-                    val rawName = resolveDisplayName(app, uri)
-                        ?: "upload_${System.currentTimeMillis()}"
-                    val safeName = sanitizeFileName(rawName)
-                    val detectedMime = app.contentResolver.getType(uri) ?: "application/octet-stream"
-                    val scratchFile = File(app.cacheDir, "cb_upload_${System.currentTimeMillis()}_$safeName")
-                    val input = app.contentResolver.openInputStream(uri)
-                        ?: throw IllegalStateException("Unable to open selected file")
-                    input.use { src ->
-                        FileOutputStream(scratchFile).use { dst ->
-                            src.copyTo(dst)
+                for ((index, uri) in uris.withIndex()) {
+                    var tempFile: File? = null
+                    try {
+                        _uploadProgressText.value = if (total > 1) {
+                            "Uploading ${index + 1}/$total..."
+                        } else {
+                            "Uploading..."
+                        }
+                        val (displayName, mimeType, copiedFile) = withContext(Dispatchers.IO) {
+                            val rawName = resolveDisplayName(app, uri)
+                                ?: "upload_${System.currentTimeMillis()}_${index + 1}"
+                            val safeName = sanitizeFileName(rawName)
+                            val detectedMime = app.contentResolver.getType(uri) ?: "application/octet-stream"
+                            val scratchFile = File(app.cacheDir, "cb_upload_${System.currentTimeMillis()}_${index}_$safeName")
+                            val input = app.contentResolver.openInputStream(uri)
+                                ?: throw IllegalStateException("Unable to open selected file")
+                            input.use { src ->
+                                FileOutputStream(scratchFile).use { dst ->
+                                    src.copyTo(dst)
+                                }
+                            }
+                            Triple(safeName, detectedMime, scratchFile)
+                        }
+                        tempFile = copiedFile
+                        if (total == 1) {
+                            showToast("Uploading $displayName...", true)
+                        }
+                        val res = client.uploadFile(
+                            baseUrl = _serverUrl.value,
+                            file = copiedFile,
+                            folder = folder,
+                            mimeType = mimeType,
+                            displayName = displayName
+                        )
+                        if (res.isSuccess) {
+                            successCount++
+                            lastUploadedName = displayName
+                        } else {
+                            lastError = res.exceptionOrNull()?.message ?: "Upload failed"
+                        }
+                    } catch (e: Exception) {
+                        lastError = e.message ?: "Upload failed"
+                    } finally {
+                        withContext(Dispatchers.IO) {
+                            try {
+                                tempFile?.delete()
+                            } catch (_: Exception) {}
                         }
                     }
-                    Triple(safeName, detectedMime, scratchFile)
                 }
-                tempFile = copiedFile
-                showToast("Uploading $displayName...", true)
-                val res = client.uploadFile(
-                    baseUrl = _serverUrl.value,
-                    file = copiedFile,
-                    folder = folder,
-                    mimeType = mimeType,
-                    displayName = displayName
-                )
-                if (res.isSuccess) {
-                    showToast("Uploaded $displayName", true)
-                    browseFolder(folder)
-                } else {
-                    showToast("Upload failed: ${res.exceptionOrNull()?.message}", false)
+
+                when {
+                    successCount == total && total == 1 -> {
+                        showToast("Uploaded $lastUploadedName", true)
+                        browseFolder(folder)
+                    }
+                    successCount == total -> {
+                        showToast("Uploaded $successCount files", true)
+                        browseFolder(folder)
+                    }
+                    successCount > 0 -> {
+                        val failed = total - successCount
+                        showToast("Uploaded $successCount/$total files ($failed failed)", false)
+                        browseFolder(folder)
+                    }
+                    else -> {
+                        showToast("Upload failed: ${lastError ?: "Unknown error"}", false)
+                    }
                 }
-            } catch (e: Exception) {
-                showToast("Upload failed: ${e.message}", false)
             } finally {
-                withContext(Dispatchers.IO) {
-                    try {
-                        tempFile?.delete()
-                    } catch (_: Exception) {}
-                }
+                _uploadProgressText.value = null
                 _isUploadingFile.value = false
             }
         }
@@ -1065,6 +1142,13 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
     fun shutdownForExit() {
         healthPollingJob?.cancel()
         subnetScanJob?.cancel()
+        networkCallback?.let { cb ->
+            try {
+                val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                cm?.unregisterNetworkCallback(cb)
+            } catch (_: Exception) {}
+        }
+        networkCallback = null
         client.disconnectWs()
     }
 
