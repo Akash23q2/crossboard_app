@@ -8,6 +8,7 @@
 .externalNativeBuild
 .cxx
 *.apk
+!app/crossboard.apk
 *.aab
 
 # IDE & OS metadata
