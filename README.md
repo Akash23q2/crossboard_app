@@ -5,7 +5,7 @@
 <h1 align="center">CrossBoard for Android</h1>
 
 <p align="center">
-  <strong>Local-first Android companion app for seamless clipboard sync, multi-touch trackpad, media controls, file transfer, notification mirroring, and scrcpy app casting with your PC.</strong>
+  <strong>Local-first Android companion app bridge aiming to outperform KDE Connect and Microsoft Phone Link on clipboard sharing, file transfer, remote control, and screen casting.</strong>
 </p>
 
 <p align="center">
