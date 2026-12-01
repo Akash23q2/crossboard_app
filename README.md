@@ -1,116 +1,139 @@
-<p align="center">
-  <img src="app/src/main/res/drawable/crossboard_icon_choc_white_1795864318106.jpg" width="120" height="120" alt="CrossBoard App Icon" />
+<div align="center">
+
+<img src="app/src/main/res/drawable/crossboard_icon_choc_white_1795864318106.jpg" width="112" height="112" alt="CrossBoard App Icon" />
+
+# CrossBoard for Android
+
+**Local-first Android-to-PC bridge aiming to outperform KDE Connect and Microsoft Phone Link on clipboard sharing, file transfer, remote control, and screen casting.**
+
+<p>
+  <a href="https://github.com/Akash23q2/crossboard_app/releases/tag/android">
+    <img src="https://img.shields.io/badge/Download_APK-GitHub_Releases-2EA043?style=for-the-badge&logo=android&logoColor=white" alt="Download CrossBoard APK" />
+  </a>
+  <a href="https://github.com/Akash23q2/CrossBoard">
+    <img src="https://img.shields.io/badge/PC_Server-Windows_%7C_Linux_%7C_macOS-2563EB?style=for-the-badge&logo=github&logoColor=white" alt="CrossBoard PC Server" />
+  </a>
 </p>
 
-<h1 align="center">CrossBoard for Android</h1>
-
-<p align="center">
-  <strong>Local-first Android companion app bridge aiming to outperform KDE Connect and Microsoft Phone Link on clipboard sharing, file transfer, remote control, and screen casting.</strong>
+<p>
+  <img src="https://img.shields.io/badge/Android-7.0%2B_(API_24--36)-18181B?style=flat-square&logo=android&logoColor=3DDC84" alt="Android 7.0+" />
+  <img src="https://img.shields.io/badge/Kotlin-Jetpack_Compose-18181B?style=flat-square&logo=kotlin&logoColor=7F52FF" alt="Kotlin & Jetpack Compose" />
+  <img src="https://img.shields.io/badge/Material_3-Dynamic_You-18181B?style=flat-square&logo=materialdesign&logoColor=60A5FA" alt="Material 3" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-18181B?style=flat-square" alt="MIT License" /></a>
 </p>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Platform-Android%207.0%2B%20(API%2024--36)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android API 24+" />
-  <img src="https://img.shields.io/badge/Language-Kotlin-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin" />
-  <img src="https://img.shields.io/badge/UI-Jetpack%20Compose%20%2B%20Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-0F766E?style=flat-square" alt="MIT License" /></a>
-</p>
-
-<p align="center">
-  <a href="#screenshots">Screenshots</a> &bull;
-  <a href="#download-apk">Download APK</a> &bull;
-  <a href="#pc-server">PC Server</a> &bull;
-  <a href="#features">Features</a> &bull;
-  <a href="#quick-start">Quick Start</a> &bull;
-  <a href="#build-from-source">Build</a> &bull;
+<p>
+  <a href="#preview">Preview</a> &nbsp;&bull;&nbsp;
+  <a href="#download-apk">Download</a> &nbsp;&bull;&nbsp;
+  <a href="#pc-server">PC Server</a> &nbsp;&bull;&nbsp;
+  <a href="#features">Features</a> &nbsp;&bull;&nbsp;
+  <a href="#quick-start">Quick Start</a> &nbsp;&bull;&nbsp;
   <a href="#documentation">Docs</a>
 </p>
 
+</div>
+
 ---
 
-CrossBoard connects your Android phone directly to your Windows, Linux, or macOS computer over your local Wi-Fi network (or a self-hosted Cloudflare tunnel) with no cloud accounts, no vendor lock-in, and no telemetry.
+## Preview
 
-## Screenshots
+<p align="center">
+  <a href="docs/assets/screenshots/clipboard_sync.jpg"><img src="docs/assets/screenshots/clipboard_sync.jpg" width="170" alt="Bidirectional Clipboard Sync" /></a>
+  <a href="docs/assets/screenshots/quick_actions.jpg"><img src="docs/assets/screenshots/quick_actions.jpg" width="170" alt="Quick Actions, Volume, Brightness and Media Controls" /></a>
+  <a href="docs/assets/screenshots/remote_cast.jpg"><img src="docs/assets/screenshots/remote_cast.jpg" width="170" alt="Remote Screen and App Casting via scrcpy" /></a>
+  <a href="docs/assets/screenshots/app_cast_picker.jpg"><img src="docs/assets/screenshots/app_cast_picker.jpg" width="170" alt="Per-App Virtual Display Picker" /></a>
+</p>
 
-<table>
-  <tr>
-    <td align="center" width="25%">
-      <img src="docs/assets/screenshots/clipboard_sync.jpg" alt="Bidirectional Clipboard Sync" width="100%" /><br />
-      <strong>Clipboard Sync</strong><br />
-      <sub>Pull and push clipboards over LAN or tunnel with live server status</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/assets/screenshots/quick_actions.jpg" alt="Quick Actions and Media Controls" width="100%" /><br />
-      <strong>Quick Actions &amp; Media</strong><br />
-      <sub>Live desktop volume, brightness, playback, and shortcut macros</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/assets/screenshots/remote_cast.jpg" alt="Remote Screen and App Casting" width="100%" /><br />
-      <strong>Remote Cast (scrcpy)</strong><br />
-      <sub>Full-screen or single-app casting with screen-off mode</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/assets/screenshots/app_cast_picker.jpg" alt="Per-App Casting Picker" width="100%" /><br />
-      <strong>Per-App Virtual Display</strong><br />
-      <sub>Search and stream any installed Android app to your desktop</sub>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <sub><strong>Clipboard Sync</strong> &nbsp;&middot;&nbsp; <strong>Quick Actions &amp; Media</strong> &nbsp;&middot;&nbsp; <strong>Remote Cast (scrcpy)</strong> &nbsp;&middot;&nbsp; <strong>Per-App Virtual Display</strong></sub><br />
+  <sub><em>Tap any screenshot to view full resolution.</em></sub>
+</p>
 
 ---
 
 ## Download APK
 
-Download the latest pre-built Android APK directly from this repository:
+Get the latest pre-built Android APK from GitHub Releases — no account, no cloud relay, no telemetry:
 
-- **Android APK:** [`app/crossboard.apk`](https://github.com/Akash23q2/crossboard_app/blob/main/app/crossboard.apk) (click **Download raw file** on GitHub)
+<p>
+  <a href="https://github.com/Akash23q2/crossboard_app/releases/tag/android">
+    <img src="https://img.shields.io/badge/Download_APK-Latest_Android_Release-16A34A?style=for-the-badge&logo=android&logoColor=white" alt="Download CrossBoard Android Release" />
+  </a>
+</p>
 
-> **Installation Note (Google Play Protect):** Because this APK is sideloaded directly from GitHub rather than the Google Play Store, Google Play Protect may warn about or block installation. If you have difficulty installing the app, **temporarily disable Google Play Protect** (*Play Store -> Profile icon -> Play Protect -> Settings -> turn off "Scan apps with Play Protect"*), install `crossboard.apk`, and re-enable Play Protect afterward.
+Release page: **[`crossboard_app/releases/tag/android`](https://github.com/Akash23q2/crossboard_app/releases/tag/android)** *(download the `.apk` asset under **Assets**)*.
+
+> [!IMPORTANT]
+> **Having trouble installing the APK?**
+> Because CrossBoard is sideloaded directly from GitHub rather than the Google Play Store, Google Play Protect may warn about or block the install.
+> **Temporarily disable Google Play Protect** (*Play Store → Profile icon → Play Protect → Settings → turn off "Scan apps with Play Protect"*), install `crossboard.apk`, and turn Play Protect right back on afterward.
 
 ---
 
 ## PC Server
 
-CrossBoard for Android pairs with the companion desktop server for **Windows, Linux, and macOS**:
+CrossBoard Android pairs with the lightweight desktop server for **Windows, Linux, and macOS**:
 
-- **PC Server Repository:** [https://github.com/Akash23q2/CrossBoard](https://github.com/Akash23q2/CrossBoard)
+<p>
+  <a href="https://github.com/Akash23q2/CrossBoard">
+    <img src="https://img.shields.io/badge/Akash23q2%2FCrossBoard-Open_PC_Server_Repo-1D4ED8?style=for-the-badge&logo=github&logoColor=white" alt="Open CrossBoard PC Server Repository" />
+  </a>
+</p>
 
-Run the CrossBoard server on your computer first, then pair your phone via QR code or local network discovery.
+Repository: **[https://github.com/Akash23q2/CrossBoard](https://github.com/Akash23q2/CrossBoard)**
+
+Start the server on your PC first, then connect over your local Wi-Fi or a self-hosted Cloudflare tunnel in seconds.
+
+---
+
+## Why CrossBoard?
+
+- **Zero accounts, zero cloud lock-in** — 100% peer-to-peer over your local Wi-Fi or your own HTTPS/WSS Cloudflare tunnel.
+- **No OEM gatekeeping** — Full-screen and per-app casting plus background clipboard sync work on any Android 7.0+ phone, not just Samsung or Surface devices.
+- **Built for real-world networks** — Finds your PC even on restricted Wi-Fi via dual-layer UDP + subnet scanning and keeps your paired session alive across network switches until explicitly revoked by the server.
 
 ---
 
 ## Features
 
-- **Bidirectional Clipboard Sync** — Push and pull text between Android and your PC, including background clipboard access on Android 10+ triggered directly from desktop hotkeys.
-- **Multi-Touch Trackpad & Live Keyboard** — Control your PC mouse and keyboard over low-latency WebSockets with single-finger movement, tap-to-click, drag, two-finger scroll/right-click, concurrent 3- and 4-finger swipe gestures, live UTF-8 typing, and an immersive fullscreen trackpad mode.
-- **Quick Actions & Media Controls** — Adjust desktop volume and screen brightness in real time, control media playback, and trigger OS-aware shortcut macros in one tap.
-- **Remote File Browser & Multi-File Uploads** — Browse shared desktop folders and nested subfolders, stream downloads straight to `Downloads/CrossBoard`, and pick one or multiple files at once to upload via Android's built-in file picker (no broad storage permissions required).
-- **Screen & Per-App Casting (`scrcpy`)** — Mirror your entire Android display or cast any individual installed app to your desktop in portrait or landscape, with an optional screen-off mode to save phone battery.
-- **Notification Mirroring** — Forward Android notifications to your desktop in real time and receive desktop alerts back on your phone.
-- **Fast Discovery & Remote Tunneling** — Find your PC automatically on local Wi-Fi using UDP broadcast and subnet scanning, pair via QR code, and connect remotely over HTTPS/WSS Cloudflare tunnels.
-- **Persistent Encrypted Sessions** — Stores versioned JWT credentials using Android Keystore AES-256-GCM encryption and preserves your paired session across Wi-Fi/network switches unless explicitly revoked by the server.
-- **Material You Theming** — Built with Jetpack Compose and Material 3, supporting Android 12+ dynamic wallpaper colors plus 6 built-in color palettes.
+### Clipboard & Notifications
+- **Bidirectional Clipboard Sync** — Push and pull text instantly between phone and PC, including Android 10+ background clipboard capture triggered straight from desktop hotkeys.
+- **Real-Time Notification Mirroring** — Forward phone notifications to your desktop and receive desktop alerts back on your phone.
+
+### Remote Input & Media
+- **Multi-Touch WebSocket Trackpad** — Low-latency cursor control with single-finger move, tap-to-click, drag, two-finger scroll/right-click, concurrent 3- and 4-finger swipe gestures, live UTF-8 keyboard, and immersive fullscreen mode.
+- **Live Media & Quick Actions** — Real-time desktop volume and brightness sliders, playback controls, and one-tap OS-aware shortcut macros.
+
+### Files & Casting
+- **Remote File Browser & Multi-File Upload** — Browse shared desktop folders and nested subfolders, stream downloads directly to `Downloads/CrossBoard`, and select multiple files at once to upload via Android's built-in picker with zero broad storage permissions.
+- **Full-Screen & Per-App Casting (`scrcpy`)** — Mirror your entire phone display or launch any individual Android app in a virtual desktop window in portrait or landscape, with screen-off mode to save battery.
+
+### Security & Polish
+- **Hardware-Encrypted Sessions** — Versioned JWT credentials stored with Android Keystore AES-256-GCM encryption; sessions persist across Wi-Fi/network changes until the server rejects or revokes the token.
+- **Material You Design** — 100% Jetpack Compose with Material 3, Android 12+ dynamic wallpaper theming, and 6 hand-tuned color palettes.
 
 ---
 
 ## Quick Start
 
-1. **Start the PC Server** — Install and run the desktop server from [Akash23q2/CrossBoard](https://github.com/Akash23q2/CrossBoard).
-2. **Install the Android App** — Download [`app/crossboard.apk`](https://github.com/Akash23q2/crossboard_app/blob/main/app/crossboard.apk) on your phone (temporarily disable Google Play Protect if needed during installation).
-3. **Pair Your Phone** — Open CrossBoard, tap **Scan** to scan the server's QR code or search your local Wi-Fi network, and approve pairing.
-4. **Stay Connected** — Enable the background bridge service and optional notification access in **Settings** for two-way clipboard sync and notification mirroring.
+1. **Run the PC Server** — Set up the desktop companion from [Akash23q2/CrossBoard](https://github.com/Akash23q2/CrossBoard).
+2. **Install the APK** — Download the APK from [GitHub Releases](https://github.com/Akash23q2/crossboard_app/releases/tag/android) on your Android device *(temporarily disable Play Protect if blocked)*.
+3. **Pair in One Scan** — Open CrossBoard, tap **Scan** to read the desktop QR code or auto-discover your PC on Wi-Fi, and approve pairing.
+4. **Enable Background Sync** — Keep the foreground bridge active (and optionally grant notification access in **Settings**) for effortless two-way clipboard and notification sync.
 
 ---
 
 ## Build from Source
 
-### Requirements
+<details>
+<summary><strong>Click to expand Gradle &amp; Release Build Instructions</strong></summary>
 
+### Requirements
 - JDK 17+
 - Android SDK (`compileSdk = 36`, `minSdk = 24`, `targetSdk = 36`)
 - Gradle (`gradle` in `PATH`)
 
 ### Debug Build & Unit Tests
-
 ```bash
 # Build debug APK
 gradle :app:assembleDebug
@@ -120,32 +143,31 @@ gradle :app:testDebugUnitTest
 ```
 
 ### Signed Release Build (AAB + APK)
-
 ```bash
 # Build both signed Release AAB and Release APK
 bash appbuild_script.sh
 
-# Or build a single target
+# Or build a single artifact
 bash appbuild_script.sh aab
 bash appbuild_script.sh apk
 ```
+
+</details>
 
 ---
 
 ## Documentation
 
-Detailed architecture, protocol, and build guides are available in [docs/](docs/README.md):
+Deep-dive protocol specs and architecture guides live in **[docs/](docs/README.md)**:
 
-| Guide | Description |
-| --- | --- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | App components, background clipboard capture, foreground service, and theming |
-| [docs/PAIRING_JWT_PROTOCOL.md](docs/PAIRING_JWT_PROTOCOL.md) | Pairing handshake, QR formats, Keystore encryption, and token revocation |
-| [docs/SUBNET_DISCOVERY_PROTOCOL.md](docs/SUBNET_DISCOVERY_PROTOCOL.md) | Local Wi-Fi UDP/HTTP discovery, DHCP IP updates, and pairing gate |
-| [docs/BRIDGE_AND_API_SPEC.md](docs/BRIDGE_AND_API_SPEC.md) | HTTP/WebSocket endpoint contracts and Android permissions overview |
-| [docs/BUILD_AND_RELEASE.md](docs/BUILD_AND_RELEASE.md) | Build variants, Robolectric test suite, R8 optimization, and signing workflow |
+- **[Architecture](docs/ARCHITECTURE.md)** — App topology, background clipboard capture, foreground service, and theming
+- **[Pairing & JWT Protocol](docs/PAIRING_JWT_PROTOCOL.md)** — Pairing handshake, QR formats, Keystore encryption, and token revocation
+- **[Subnet Discovery Protocol](docs/SUBNET_DISCOVERY_PROTOCOL.md)** — Dual-layer UDP/HTTP discovery, DHCP IP self-healing, and pairing gate
+- **[Bridge & API Spec](docs/BRIDGE_AND_API_SPEC.md)** — HTTP/WebSocket endpoint contracts and least-privilege permissions overview
+- **[Build & Release](docs/BUILD_AND_RELEASE.md)** — Build variants, Robolectric test suite, R8 optimization, and signing workflow
 
 ---
 
-## License
-
-Released under the [MIT License](LICENSE).
+<div align="center">
+  <sub>Released under the <a href="LICENSE">MIT License</a> &nbsp;&middot;&nbsp; Companion PC Server: <a href="https://github.com/Akash23q2/CrossBoard">Akash23q2/CrossBoard</a></sub>
+</div>

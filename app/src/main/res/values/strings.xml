@@ -12,5 +12,38 @@
     <string name="notification_server_connected_generic">Connected to CrossBoard server</string>
     <string name="notification_action_exit">Exit</string>
     <string name="toast_app_exited">CrossBoard exited</string>
+
+    <!-- Settings Help & Setup Guide -->
+    <string name="help_section_title">Help &amp; Setup Guide</string>
+    <string name="help_section_badge">Guide</string>
+    <string name="help_setup_flow_heading">Quick Setup (Client &amp; Server)</string>
+    <string name="help_step_1_title">Same LAN / Wi-Fi</string>
+    <string name="help_step_1_desc">Make sure your phone and PC are connected to the same local network.</string>
+    <string name="help_step_2_title">Scan Terminal QR Code</string>
+    <string name="help_step_2_desc">Start the PC server, tap Scan in this app, and scan the QR code shown in the terminal.</string>
+    <string name="help_step_3_title">Press \'p\' in Terminal</string>
+    <string name="help_step_3_desc">Press the p key in your PC server terminal to generate a pairing code.</string>
+    <string name="help_step_4_title">Enter Code &amp; Done</string>
+    <string name="help_step_4_desc">Enter that code in the Android app to pair — you\'re ready to go.</string>
+
+    <string name="help_notes_heading">Good to Know</string>
+    <string name="help_note_adb_title">ADB Only Needed for App Casting</string>
+    <string name="help_note_adb_desc">ADB is only required for remote screen and app casting. Clipboard sync, file transfer, quick actions, and remote control all work fine without ADB.</string>
+    <string name="help_note_wayland_title">Linux Wayland Supported</string>
+    <string name="help_note_wayland_desc">Works on Linux Wayland as well as X11, Windows, and macOS.</string>
+    <string name="help_note_shortcuts_title">Clipboard Shortcuts &amp; App Usage</string>
+    <string name="help_note_shortcuts_desc">Desktop clipboard shortcuts (like Alt+C / Alt+V) and background sync only work when the CrossBoard app is being used or running in the background.</string>
+
+    <string name="help_dev_options_title">How to Enable Developer Options</string>
+    <string name="help_dev_options_subtitle">Optional — only needed if you want ADB remote app casting</string>
+    <string name="help_dev_step_1">1. Open Android Settings &gt; About phone (or Version).</string>
+    <string name="help_dev_step_2">2. Tap Build number 7 times until Developer options are unlocked.</string>
+    <string name="help_dev_step_3">3. Go to Settings &gt; System &gt; Developer options.</string>
+    <string name="help_dev_step_4">4. Enable USB debugging (and Wireless debugging for Wi-Fi casting).</string>
+    <string name="help_open_device_settings">Open Phone Settings</string>
+
+    <string name="help_github_button">PC Server &amp; Full Guide on GitHub</string>
+    <string name="help_github_url_label">https://github.com/Akash23q2/CrossBoard</string>
+    <string name="help_open_url_error">Could not open browser for GitHub link</string>
 </resources>
 

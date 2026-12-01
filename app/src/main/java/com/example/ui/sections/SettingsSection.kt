@@ -58,6 +58,7 @@ import com.example.data.SyncDirection
 import com.example.data.SyncStatus
 import com.example.ui.components.CyberButton
 import com.example.ui.components.CyberCard
+import com.example.ui.components.SettingsHelpCard
 import com.example.ui.theme.AccentColorScheme
 import com.example.ui.theme.CrossBoardTheme
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -494,7 +495,10 @@ fun SettingsSection(
             )
         }
 
-        // 5. Diagnostics & Testing
+        // 5. Help & Setup Guide
+        SettingsHelpCard(onShowToast = onShowToast)
+
+        // 6. Diagnostics & Testing
         CyberCard(label = "Diagnostics & Testing") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
