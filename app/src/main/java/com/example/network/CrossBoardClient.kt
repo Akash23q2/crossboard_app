@@ -58,12 +58,13 @@ class CrossBoardClient(
             val response = chain.proceed(requestBuilder.build())
             if (!skipAuth && isServerJwtDenial(response, sentJwt)) {
                 val errMsg = try {
-                    parseServerErrorMessage(
-                        response.peekBody(4096).string(),
-                        "Unauthorized (HTTP 401)"
+                    ServerErrorFormatter.extractServerErrorMessage(
+                        rawBody = response.peekBody(4096).string(),
+                        statusCode = response.code,
+                        actionFallback = "Session expired — please pair again"
                     )
                 } catch (_: Exception) {
-                    "Unauthorized (HTTP 401)"
+                    "Session expired — please pair again"
                 }
                 onUnauthorized?.invoke(errMsg)
             }
@@ -139,18 +140,16 @@ class CrossBoardClient(
         return true
     }
 
-    private fun parseServerErrorMessage(rawBody: String, fallback: String): String {
-        val trimmed = rawBody.trim()
-        if (trimmed.isEmpty()) return fallback
-        return try {
-            val json = JSONObject(trimmed)
-            val err = json.optString("error").takeIf { it.isNotBlank() }
-                ?: json.optString("message").takeIf { it.isNotBlank() }
-                ?: json.optString("detail").takeIf { it.isNotBlank() }
-            err ?: fallback
-        } catch (_: Exception) {
-            trimmed.take(180)
-        }
+    private fun parseServerErrorMessage(
+        rawBody: String,
+        fallback: String,
+        statusCode: Int? = null
+    ): String {
+        return ServerErrorFormatter.extractServerErrorMessage(
+            rawBody = rawBody,
+            statusCode = statusCode,
+            actionFallback = fallback
+        )
     }
 
     // ── Pairing (JWT Issuance) ──────────────────────────────────────────
@@ -184,7 +183,7 @@ class CrossBoardClient(
             okHttpClient.newCall(request).execute().use { response ->
                 val respBody = response.body?.string()?.trim() ?: ""
                 if (!response.isSuccessful) {
-                    val errMsg = parseServerErrorMessage(respBody, "Pairing failed (HTTP ${response.code})")
+                    val errMsg = parseServerErrorMessage(respBody, "Pairing failed", response.code)
                     return@withContext Result.failure(IOException(errMsg))
                 }
 
@@ -236,7 +235,7 @@ class CrossBoardClient(
                 )
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IOException(ServerErrorFormatter.formatThrowable(e, "Pairing failed"), e))
         }
     }
 
@@ -246,15 +245,17 @@ class CrossBoardClient(
         try {
             val root = normalizeUrl(baseUrl)
             val request = Request.Builder().url("$root/health").build()
-            val response = okHttpClient.newCall(request).execute()
-            val body = response.body?.string()?.trim() ?: ""
-            if (response.isSuccessful) {
-                Result.success(Pair(true, body.ifEmpty { "OK" }))
-            } else {
-                Result.failure(IOException("Server error HTTP ${response.code}"))
+            okHttpClient.newCall(request).execute().use { response ->
+                val body = response.body?.string()?.trim() ?: ""
+                if (response.isSuccessful) {
+                    Result.success(Pair(true, body.ifEmpty { "OK" }))
+                } else {
+                    val errMsg = parseServerErrorMessage(body, "PC server is unreachable", response.code)
+                    Result.failure(IOException(errMsg))
+                }
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IOException(ServerErrorFormatter.formatThrowable(e, "PC server is unreachable"), e))
         }
     }
 
@@ -262,15 +263,17 @@ class CrossBoardClient(
         try {
             val root = normalizeUrl(baseUrl)
             val request = Request.Builder().url("$root/platform").build()
-            val response = okHttpClient.newCall(request).execute()
-            val body = response.body?.string()?.trim() ?: ""
-            if (response.isSuccessful) {
-                Result.success(body)
-            } else {
-                Result.failure(IOException("HTTP ${response.code}"))
+            okHttpClient.newCall(request).execute().use { response ->
+                val body = response.body?.string()?.trim() ?: ""
+                if (response.isSuccessful) {
+                    Result.success(body)
+                } else {
+                    val errMsg = parseServerErrorMessage(body, "Could not detect PC platform", response.code)
+                    Result.failure(IOException(errMsg))
+                }
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IOException(ServerErrorFormatter.formatThrowable(e, "Could not detect PC platform"), e))
         }
     }
 
@@ -280,15 +283,17 @@ class CrossBoardClient(
         try {
             val root = normalizeUrl(baseUrl)
             val request = Request.Builder().url("$root/clipboard").build()
-            val response = okHttpClient.newCall(request).execute()
-            val text = response.body?.string() ?: ""
-            if (response.isSuccessful) {
-                Result.success(text)
-            } else {
-                Result.failure(IOException("HTTP ${response.code}"))
+            okHttpClient.newCall(request).execute().use { response ->
+                val text = response.body?.string() ?: ""
+                if (response.isSuccessful) {
+                    Result.success(text)
+                } else {
+                    val errMsg = parseServerErrorMessage(text, "Could not fetch clipboard", response.code)
+                    Result.failure(IOException(errMsg))
+                }
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IOException(ServerErrorFormatter.formatThrowable(e, "Could not fetch clipboard"), e))
         }
     }
 
@@ -297,15 +302,22 @@ class CrossBoardClient(
             val root = normalizeUrl(baseUrl)
             val encoded = URLEncoder.encode(content, "UTF-8")
             val request = Request.Builder().url("$root/clipboard/send?content=$encoded").build()
-            val response = okHttpClient.newCall(request).execute()
-            val text = response.body?.string() ?: ""
-            if (response.isSuccessful) {
-                Result.success(text.ifBlank { "Sent to server clipboard" })
-            } else {
-                Result.failure(IOException("Failed: HTTP ${response.code}"))
+            okHttpClient.newCall(request).execute().use { response ->
+                val text = response.body?.string() ?: ""
+                if (response.isSuccessful) {
+                    val logicalErr = ServerErrorFormatter.detectLogicalJsonError(text, "Could not send clipboard")
+                    if (logicalErr != null) {
+                        Result.failure(IOException(logicalErr))
+                    } else {
+                        Result.success("Sent to server clipboard")
+                    }
+                } else {
+                    val errMsg = parseServerErrorMessage(text, "Could not send clipboard", response.code)
+                    Result.failure(IOException(errMsg))
+                }
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IOException(ServerErrorFormatter.formatThrowable(e, "Could not send clipboard"), e))
         }
     }
 
@@ -320,14 +332,18 @@ class CrossBoardClient(
             okHttpClient.newCall(request).execute().use { response ->
                 val body = response.body?.string() ?: ""
                 if (!response.isSuccessful) {
-                    val msg = parseServerErrorMessage(body, "HTTP ${response.code}")
+                    val msg = parseServerErrorMessage(body, "Could not load files", response.code)
                     return@withContext Result.failure(IOException(msg))
+                }
+                val logicalErr = ServerErrorFormatter.detectLogicalJsonError(body, "Could not load files")
+                if (logicalErr != null) {
+                    return@withContext Result.failure(IOException(logicalErr))
                 }
                 val contentType = response.header("Content-Type").orEmpty()
                 Result.success(parseFileListResponse(body, contentType, safeFolder))
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IOException(ServerErrorFormatter.formatThrowable(e, "Could not load files"), e))
         }
     }
 
@@ -755,11 +771,11 @@ class CrossBoardClient(
             fileTransferClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     val errText = response.body?.string().orEmpty()
-                    val msg = parseServerErrorMessage(errText, "Download failed: HTTP ${response.code}")
+                    val msg = parseServerErrorMessage(errText, "Download failed", response.code)
                     return@withContext Result.failure(IOException(msg))
                 }
 
-                val body = response.body ?: return@withContext Result.failure(IOException("Empty response body"))
+                val body = response.body ?: return@withContext Result.failure(IOException("Empty file response from server"))
                 val totalBytes = body.contentLength()
                 var downloadedBytes = 0L
 
@@ -779,7 +795,7 @@ class CrossBoardClient(
                 Result.success(downloadedBytes)
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IOException(ServerErrorFormatter.formatThrowable(e, "Download failed"), e))
         }
     }
 
@@ -810,14 +826,19 @@ class CrossBoardClient(
             fileTransferClient.newCall(request).execute().use { response ->
                 val bodyString = response.body?.string() ?: ""
                 if (response.isSuccessful) {
-                    Result.success(bodyString)
+                    val logicalErr = ServerErrorFormatter.detectLogicalJsonError(bodyString, "Upload failed")
+                    if (logicalErr != null) {
+                        Result.failure(IOException(logicalErr))
+                    } else {
+                        Result.success(bodyString)
+                    }
                 } else {
-                    val msg = parseServerErrorMessage(bodyString, "Upload failed: HTTP ${response.code}")
+                    val msg = parseServerErrorMessage(bodyString, "Upload failed", response.code)
                     Result.failure(IOException(msg))
                 }
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IOException(ServerErrorFormatter.formatThrowable(e, "Upload failed"), e))
         }
     }
 
@@ -827,26 +848,34 @@ class CrossBoardClient(
         try {
             val root = normalizeUrl(baseUrl)
             val mediaType = "application/json; charset=utf-8".toMediaTypeOrNull()
-            val body = okhttp3.RequestBody.create(mediaType, appsJson)
+            val body = appsJson.toRequestBody(mediaType)
             val request = Request.Builder()
                 .url("$root/device-apps")
                 .post(body)
                 .build()
-            val response = okHttpClient.newCall(request).execute()
-            val respBody = response.body?.string()?.trim() ?: ""
-            if (response.isSuccessful) {
-                Result.success(respBody.ifEmpty { "{\"status\":\"ok\",\"message\":\"device apps synced\"}" })
-            } else {
-                if (response.code == 404) {
-                    return@withContext sendAppsInfo(baseUrl, appsJson)
+            okHttpClient.newCall(request).execute().use { response ->
+                val respBody = response.body?.string()?.trim() ?: ""
+                if (response.isSuccessful) {
+                    val logicalErr = ServerErrorFormatter.detectLogicalJsonError(respBody, "Could not sync device apps")
+                    if (logicalErr != null) {
+                        Result.failure(IOException(logicalErr))
+                    } else {
+                        Result.success(respBody.ifEmpty { "{\"status\":\"ok\",\"message\":\"device apps synced\"}" })
+                    }
+                } else {
+                    if (response.code == 404) {
+                        return@withContext sendAppsInfo(baseUrl, appsJson)
+                    }
+                    val errMsg = parseServerErrorMessage(respBody, "Could not sync device apps", response.code)
+                    Result.failure(IOException(errMsg))
                 }
-                Result.failure(IOException("HTTP ${response.code}: $respBody"))
             }
         } catch (e: Exception) {
-            try {
-                sendAppsInfo(baseUrl, appsJson)
-            } catch (fallbackEx: Exception) {
-                Result.failure(e)
+            val fallbackRes = sendAppsInfo(baseUrl, appsJson)
+            if (fallbackRes.isSuccess) {
+                fallbackRes
+            } else {
+                Result.failure(IOException(ServerErrorFormatter.formatThrowable(e, "Could not sync device apps"), e))
             }
         }
     }
@@ -855,20 +884,27 @@ class CrossBoardClient(
         try {
             val root = normalizeUrl(baseUrl)
             val mediaType = "application/json; charset=utf-8".toMediaTypeOrNull()
-            val body = okhttp3.RequestBody.create(mediaType, appsJson)
+            val body = appsJson.toRequestBody(mediaType)
             val request = Request.Builder()
                 .url("$root/cast/apps-info")
                 .post(body)
                 .build()
-            val response = okHttpClient.newCall(request).execute()
-            val respBody = response.body?.string()?.trim() ?: ""
-            if (response.isSuccessful) {
-                Result.success(respBody.ifEmpty { "Apps info synced" })
-            } else {
-                Result.failure(IOException("HTTP ${response.code}: $respBody"))
+            okHttpClient.newCall(request).execute().use { response ->
+                val respBody = response.body?.string()?.trim() ?: ""
+                if (response.isSuccessful) {
+                    val logicalErr = ServerErrorFormatter.detectLogicalJsonError(respBody, "Could not sync device apps")
+                    if (logicalErr != null) {
+                        Result.failure(IOException(logicalErr))
+                    } else {
+                        Result.success(respBody.ifEmpty { "Apps info synced" })
+                    }
+                } else {
+                    val errMsg = parseServerErrorMessage(respBody, "Could not sync device apps", response.code)
+                    Result.failure(IOException(errMsg))
+                }
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IOException(ServerErrorFormatter.formatThrowable(e, "Could not sync device apps"), e))
         }
     }
 
@@ -886,26 +922,47 @@ class CrossBoardClient(
                 put("screen_off", screenOff)
                 put("is_potrait", isPortrait)
             }.toString()
-            val body = okhttp3.RequestBody.create(mediaType, payload)
+            val body = payload.toRequestBody(mediaType)
             val request = Request.Builder()
                 .url("$root/cast/$packageName?screen_off=$screenOff&is_potrait=$isPortrait")
                 .post(body)
                 .build()
-            val response = okHttpClient.newCall(request).execute()
-            val respBody = response.body?.string()?.trim() ?: ""
+            okHttpClient.newCall(request).execute().use { response ->
+                val respBody = response.body?.string()?.trim() ?: ""
 
-            if (respBody.contains("adb_not_connected", ignoreCase = true)) {
-                return@withContext Result.failure(AdbNotConnectedException("adb_not_connected: Phone not connected to PC via ADB"))
-            }
+                if (ServerErrorFormatter.isAdbConnectionIssue(respBody)) {
+                    return@withContext Result.failure(
+                        AdbNotConnectedException(ServerErrorFormatter.formatAdbIssueMessage(respBody))
+                    )
+                }
 
-            if (response.isSuccessful) {
-                val orient = if (isPortrait) "Portrait" else "Landscape"
-                Result.success(respBody.ifEmpty { "Casting $packageName ($orient)" })
-            } else {
-                Result.failure(IOException("HTTP ${response.code}: $respBody"))
+                if (response.isSuccessful) {
+                    val logicalErr = ServerErrorFormatter.detectLogicalJsonError(respBody, "Could not start app cast")
+                    if (logicalErr != null) {
+                        if (ServerErrorFormatter.isAdbConnectionIssue(respBody, logicalErr)) {
+                            return@withContext Result.failure(
+                                AdbNotConnectedException(ServerErrorFormatter.formatAdbIssueMessage(respBody))
+                            )
+                        }
+                        return@withContext Result.failure(IOException(logicalErr))
+                    }
+                    val orient = if (isPortrait) "Portrait" else "Landscape"
+                    Result.success("Casting $packageName ($orient)")
+                } else {
+                    val errMsg = parseServerErrorMessage(respBody, "Could not start app cast", response.code)
+                    if (ServerErrorFormatter.isAdbConnectionIssue(respBody, errMsg)) {
+                        Result.failure(AdbNotConnectedException(ServerErrorFormatter.formatAdbIssueMessage(respBody)))
+                    } else {
+                        Result.failure(IOException(errMsg))
+                    }
+                }
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            if (e is AdbNotConnectedException) {
+                Result.failure(e)
+            } else {
+                Result.failure(IOException(ServerErrorFormatter.formatThrowable(e, "Could not start app cast"), e))
+            }
         }
     }
 
@@ -920,25 +977,46 @@ class CrossBoardClient(
                 put("type", "screen")
                 put("screen_off", screenOff)
             }.toString()
-            val body = okhttp3.RequestBody.create(mediaType, payload)
+            val body = payload.toRequestBody(mediaType)
             val request = Request.Builder()
                 .url("$root/cast/screen?screen_off=$screenOff")
                 .post(body)
                 .build()
-            val response = okHttpClient.newCall(request).execute()
-            val respBody = response.body?.string()?.trim() ?: ""
+            okHttpClient.newCall(request).execute().use { response ->
+                val respBody = response.body?.string()?.trim() ?: ""
 
-            if (respBody.contains("adb_not_connected", ignoreCase = true)) {
-                return@withContext Result.failure(AdbNotConnectedException("adb_not_connected: Phone not connected to PC via ADB"))
-            }
+                if (ServerErrorFormatter.isAdbConnectionIssue(respBody)) {
+                    return@withContext Result.failure(
+                        AdbNotConnectedException(ServerErrorFormatter.formatAdbIssueMessage(respBody))
+                    )
+                }
 
-            if (response.isSuccessful) {
-                Result.success(respBody.ifEmpty { "Casting screen" })
-            } else {
-                Result.failure(IOException("HTTP ${response.code}: $respBody"))
+                if (response.isSuccessful) {
+                    val logicalErr = ServerErrorFormatter.detectLogicalJsonError(respBody, "Could not start screen cast")
+                    if (logicalErr != null) {
+                        if (ServerErrorFormatter.isAdbConnectionIssue(respBody, logicalErr)) {
+                            return@withContext Result.failure(
+                                AdbNotConnectedException(ServerErrorFormatter.formatAdbIssueMessage(respBody))
+                            )
+                        }
+                        return@withContext Result.failure(IOException(logicalErr))
+                    }
+                    Result.success("Casting screen")
+                } else {
+                    val errMsg = parseServerErrorMessage(respBody, "Could not start screen cast", response.code)
+                    if (ServerErrorFormatter.isAdbConnectionIssue(respBody, errMsg)) {
+                        Result.failure(AdbNotConnectedException(ServerErrorFormatter.formatAdbIssueMessage(respBody)))
+                    } else {
+                        Result.failure(IOException(errMsg))
+                    }
+                }
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            if (e is AdbNotConnectedException) {
+                Result.failure(e)
+            } else {
+                Result.failure(IOException(ServerErrorFormatter.formatThrowable(e, "Could not start screen cast"), e))
+            }
         }
     }
 
@@ -951,20 +1029,18 @@ class CrossBoardClient(
                 put("signal", "SIGINT")
                 put("key", "ctrl+c")
             }.toString()
-            val body = okhttp3.RequestBody.create(mediaType, payload)
+            val body = payload.toRequestBody(mediaType)
             val request = Request.Builder()
                 .url("$root/cast/stop")
                 .post(body)
                 .build()
-            val response = okHttpClient.newCall(request).execute()
-            val respBody = response.body?.string()?.trim() ?: ""
-
-            sendHotkey(listOf("ctrl", "c"))
-
-            Result.success(if (response.isSuccessful) respBody.ifEmpty { "Cast stopped" } else "Sent Ctrl+C to terminate scrcpy")
+            okHttpClient.newCall(request).execute().use { response ->
+                sendHotkey(listOf("ctrl", "c"))
+                Result.success(if (response.isSuccessful) "Cast stopped" else "Stop signal sent to PC")
+            }
         } catch (e: Exception) {
             sendHotkey(listOf("ctrl", "c"))
-            Result.success("Sent Ctrl+C to terminate scrcpy")
+            Result.success("Stop signal sent to PC")
         }
     }
 
@@ -991,22 +1067,29 @@ class CrossBoardClient(
                 put("icon", payload.icon)
             }
             val mediaType = "application/json; charset=utf-8".toMediaTypeOrNull()
-            val body = okhttp3.RequestBody.create(mediaType, jsonObject.toString())
+            val body = jsonObject.toString().toRequestBody(mediaType)
             val request = Request.Builder()
                 .url("$root/pushnotification")
                 .post(body)
                 .build()
 
-            val response = okHttpClient.newCall(request).execute()
-            val respBody = response.body?.string()?.trim() ?: ""
+            okHttpClient.newCall(request).execute().use { response ->
+                val respBody = response.body?.string()?.trim() ?: ""
 
-            if (response.isSuccessful) {
-                Result.success(respBody.ifEmpty { "{\"status\":\"ok\",\"message\":\"Notification pushed\"}" })
-            } else {
-                Result.failure(IOException("HTTP ${response.code}: $respBody"))
+                if (response.isSuccessful) {
+                    val logicalErr = ServerErrorFormatter.detectLogicalJsonError(respBody, "Could not send notification")
+                    if (logicalErr != null) {
+                        Result.failure(IOException(logicalErr))
+                    } else {
+                        Result.success("Notification pushed")
+                    }
+                } else {
+                    val errMsg = parseServerErrorMessage(respBody, "Could not send notification", response.code)
+                    Result.failure(IOException(errMsg))
+                }
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IOException(ServerErrorFormatter.formatThrowable(e, "Could not send notification"), e))
         }
     }
 
@@ -1052,10 +1135,24 @@ class CrossBoardClient(
                 Log.e("CrossBoardClient", "WS Failure: ${t.message}", t)
                 val sentJwt = tokenProvider()?.trim()
                 if (isServerJwtDenial(response, sentJwt)) {
-                    onUnauthorized?.invoke("WebSocket unauthorized (HTTP 401)")
+                    onUnauthorized?.invoke("Session expired — please pair again")
                     _wsState.value = WsState.Error("Unauthorized — pair required")
                 } else {
-                    _wsState.value = WsState.Error(t.message ?: "Connection failure")
+                    val friendly = if (response != null && !response.isSuccessful) {
+                        val bodyPreview = try {
+                            response.peekBody(2048).string()
+                        } catch (_: Exception) {
+                            ""
+                        }
+                        ServerErrorFormatter.extractServerErrorMessage(
+                            rawBody = bodyPreview,
+                            statusCode = response.code,
+                            actionFallback = "Remote connection failed"
+                        )
+                    } else {
+                        ServerErrorFormatter.formatThrowable(t, "Remote connection failed")
+                    }
+                    _wsState.value = WsState.Error(friendly)
                 }
             }
         })
@@ -1116,4 +1213,6 @@ class CrossBoardClient(
     }
 }
 
-class AdbNotConnectedException(message: String = "adb_not_connected") : java.io.IOException(message)
+class AdbNotConnectedException(
+    message: String = "Phone is not connected to your PC via ADB. Connect via USB or Wireless debugging to cast."
+) : java.io.IOException(message)

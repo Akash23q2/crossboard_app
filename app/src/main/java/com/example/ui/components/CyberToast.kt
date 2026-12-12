@@ -22,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.CrossBoardTheme
 import kotlinx.coroutines.delay
@@ -56,7 +57,7 @@ fun CyberToast(
                 modifier = Modifier
                     .padding(horizontal = 20.dp, vertical = 16.dp)
                     .testTag("cyber_toast"),
-                shape = RoundedCornerShape(999.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = containerColor,
                 shadowElevation = 6.dp
             ) {
@@ -74,7 +75,9 @@ fun CyberToast(
                     Text(
                         text = text,
                         color = contentColor,
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

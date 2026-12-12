@@ -26,6 +26,7 @@ import com.example.data.SubnetScanState
 import com.example.data.WsState
 import com.example.network.AdbNotConnectedException
 import com.example.network.CrossBoardClient
+import com.example.network.ServerErrorFormatter
 import com.example.network.SubnetScanner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -126,6 +127,9 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _isAdbDialogVisible = MutableStateFlow(false)
     val isAdbDialogVisible: StateFlow<Boolean> = _isAdbDialogVisible.asStateFlow()
+
+    private val _adbDialogMessage = MutableStateFlow<String?>(null)
+    val adbDialogMessage: StateFlow<String?> = _adbDialogMessage.asStateFlow()
 
     private val _isCastingActive = MutableStateFlow(false)
     val isCastingActive: StateFlow<Boolean> = _isCastingActive.asStateFlow()
@@ -292,7 +296,9 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
             _subnetScanState.value = _subnetScanState.value.copy(
                 isScanning = false,
                 hasCompletedOnce = true,
-                errorMessage = result.exceptionOrNull()?.message
+                errorMessage = result.exceptionOrNull()?.let {
+                    ServerErrorFormatter.formatThrowable(it, "Could not scan local network")
+                }
             )
         }
     }
@@ -414,7 +420,7 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
                 val verSuffix = paired.version?.let { " (v$it)" } ?: ""
                 showToast("Device paired$verSuffix", true)
             } else {
-                val err = result.exceptionOrNull()?.message ?: "Pairing failed"
+                val err = ServerErrorFormatter.formatThrowable(result.exceptionOrNull(), "Pairing failed")
                 _pairingState.value = _pairingState.value.copy(
                     isPairing = false,
                     errorMessage = err
@@ -553,7 +559,10 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
                 _fetchedClipboard.value = res.getOrDefault("")
                 showToast("Clipboard fetched", true)
             } else {
-                showToast("Failed to fetch clipboard", false)
+                showToast(
+                    ServerErrorFormatter.formatThrowable(res.exceptionOrNull(), "Could not fetch clipboard"),
+                    false
+                )
             }
         }
     }
@@ -566,7 +575,10 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
             if (res.isSuccess) {
                 showToast("Sent to server clipboard!", true)
             } else {
-                showToast("Send failed: ${res.exceptionOrNull()?.message}", false)
+                showToast(
+                    ServerErrorFormatter.formatThrowable(res.exceptionOrNull(), "Could not send clipboard"),
+                    false
+                )
             }
         }
     }
@@ -678,9 +690,12 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
             val result = client.pushNotification(url, payload)
             if (result.isSuccess) {
                 com.example.service.CrossBoardNotificationListenerService.recordNotification(payload)
-                showToast("Notification successfully pushed to desktop!", true)
+                showToast("Notification pushed to desktop", true)
             } else {
-                showToast("Push failed: ${result.exceptionOrNull()?.message}", false)
+                showToast(
+                    ServerErrorFormatter.formatThrowable(result.exceptionOrNull(), "Could not push notification"),
+                    false
+                )
             }
         }
     }
@@ -789,9 +804,9 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
                 _fileList.value = items
                 _filesError.value = null
             } else {
-                val errMsg = res.exceptionOrNull()?.message ?: "Unable to list files"
+                val errMsg = ServerErrorFormatter.formatThrowable(res.exceptionOrNull(), "Could not load files")
                 _filesError.value = errMsg
-                showToast("Failed to list files: $errMsg", false)
+                showToast(errMsg, false)
             }
         }
     }
@@ -813,9 +828,9 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
                     _fileList.value = res.getOrDefault(emptyList())
                     _filesError.value = null
                 } else {
-                    val errMsg = res.exceptionOrNull()?.message ?: "Unable to list files"
+                    val errMsg = ServerErrorFormatter.formatThrowable(res.exceptionOrNull(), "Could not load files")
                     _filesError.value = errMsg
-                    showToast("Failed to list files: $errMsg", false)
+                    showToast(errMsg, false)
                 }
             }
         }
@@ -844,10 +859,13 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
                 if (downloadResult.isSuccess) {
                     showToast(downloadResult.getOrDefault("Saved to Downloads/$safeName"), true)
                 } else {
-                    showToast("Download failed: ${downloadResult.exceptionOrNull()?.message}", false)
+                    showToast(
+                        ServerErrorFormatter.formatThrowable(downloadResult.exceptionOrNull(), "Download failed"),
+                        false
+                    )
                 }
             } catch (e: Exception) {
-                showToast("Download failed: ${e.message}", false)
+                showToast(ServerErrorFormatter.formatThrowable(e, "Download failed"), false)
             } finally {
                 _isDownloadingFile.value = false
             }
@@ -958,10 +976,10 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
                             successCount++
                             lastUploadedName = displayName
                         } else {
-                            lastError = res.exceptionOrNull()?.message ?: "Upload failed"
+                            lastError = ServerErrorFormatter.formatThrowable(res.exceptionOrNull(), "Upload failed")
                         }
                     } catch (e: Exception) {
-                        lastError = e.message ?: "Upload failed"
+                        lastError = ServerErrorFormatter.formatThrowable(e, "Upload failed")
                     } finally {
                         withContext(Dispatchers.IO) {
                             try {
@@ -986,7 +1004,7 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
                         browseFolder(folder)
                     }
                     else -> {
-                        showToast("Upload failed: ${lastError ?: "Unknown error"}", false)
+                        showToast(lastError ?: "Upload failed", false)
                     }
                 }
             } finally {
@@ -1006,7 +1024,10 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
                     showToast("File uploaded successfully", true)
                     browseFolder(folder)
                 } else {
-                    showToast("Upload failed: ${res.exceptionOrNull()?.message}", false)
+                    showToast(
+                        ServerErrorFormatter.formatThrowable(res.exceptionOrNull(), "Upload failed"),
+                        false
+                    )
                 }
             } finally {
                 _isUploadingFile.value = false
@@ -1086,6 +1107,7 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
 
     fun dismissAdbDialog() {
         _isAdbDialogVisible.value = false
+        _adbDialogMessage.value = null
     }
 
     fun castScreen(screenOff: Boolean = _screenOff.value) {
@@ -1094,13 +1116,18 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
             val res = client.castScreen(url, screenOff)
             if (res.isSuccess) {
                 _isCastingActive.value = true
-                showToast("Casting entire screen (screen_off: $screenOff)", true)
+                val suffix = if (screenOff) " (screen off)" else ""
+                showToast("Casting screen$suffix", true)
             } else {
                 val err = res.exceptionOrNull()
-                if (err is AdbNotConnectedException || err?.message?.contains("adb_not_connected", ignoreCase = true) == true) {
+                if (err is AdbNotConnectedException || ServerErrorFormatter.isAdbConnectionIssue(err?.message.orEmpty())) {
+                    _adbDialogMessage.value = ServerErrorFormatter.formatThrowable(
+                        err,
+                        "Phone is not connected to your PC via ADB."
+                    )
                     _isAdbDialogVisible.value = true
                 } else {
-                    showToast(err?.message ?: "Failed to cast screen", false)
+                    showToast(ServerErrorFormatter.formatThrowable(err, "Could not start screen cast"), false)
                 }
             }
         }
@@ -1118,13 +1145,18 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
             if (res.isSuccess) {
                 _isCastingActive.value = true
                 val orient = if (isPortrait) "Portrait" else "Landscape"
-                showToast("Casting $appName [$orient] (screen_off: $screenOff)", true)
+                val suffix = if (screenOff) " · screen off" else ""
+                showToast("Casting $appName ($orient$suffix)", true)
             } else {
                 val err = res.exceptionOrNull()
-                if (err is AdbNotConnectedException || err?.message?.contains("adb_not_connected", ignoreCase = true) == true) {
+                if (err is AdbNotConnectedException || ServerErrorFormatter.isAdbConnectionIssue(err?.message.orEmpty())) {
+                    _adbDialogMessage.value = ServerErrorFormatter.formatThrowable(
+                        err,
+                        "Phone is not connected to your PC via ADB."
+                    )
                     _isAdbDialogVisible.value = true
                 } else {
-                    showToast(err?.message ?: "Failed to cast $appName", false)
+                    showToast(ServerErrorFormatter.formatThrowable(err, "Could not cast $appName"), false)
                 }
             }
         }
@@ -1135,7 +1167,7 @@ class CrossBoardViewModel(application: Application) : AndroidViewModel(applicati
             val url = _serverUrl.value
             client.stopCast(url)
             _isCastingActive.value = false
-            showToast("Scrcpy terminated (Ctrl+C sent)", true)
+            showToast("Cast stopped", true)
         }
     }
 

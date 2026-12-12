@@ -305,7 +305,10 @@ object CrossBoardBridgeManager {
                     direction = SyncDirection.INBOUND_FROM_PC,
                     content = content,
                     status = SyncStatus.FAILED,
-                    note = "Error: ${e.message}"
+                    note = com.example.network.ServerErrorFormatter.formatThrowable(
+                        e,
+                        "Could not update clipboard"
+                    )
                 )
             )
             false

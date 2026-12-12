@@ -116,8 +116,8 @@ fun FileBrowserSection(
             onClick = {
                 try {
                     filePickerLauncher.launch(arrayOf("*/*"))
-                } catch (e: Exception) {
-                    onShowToast("Unable to open file picker: ${e.message}", false)
+                } catch (_: Exception) {
+                    onShowToast("Unable to open file picker on this device", false)
                 }
             },
             enabled = !isUploading && !isLoading,

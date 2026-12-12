@@ -38,14 +38,15 @@
 ## Preview
 
 <p align="center">
-  <a href="docs/assets/screenshots/clipboard_sync.jpg"><img src="docs/assets/screenshots/clipboard_sync.jpg" width="170" alt="Bidirectional Clipboard Sync" /></a>
-  <a href="docs/assets/screenshots/quick_actions.jpg"><img src="docs/assets/screenshots/quick_actions.jpg" width="170" alt="Quick Actions, Volume, Brightness and Media Controls" /></a>
-  <a href="docs/assets/screenshots/remote_cast.jpg"><img src="docs/assets/screenshots/remote_cast.jpg" width="170" alt="Remote Screen and App Casting via scrcpy" /></a>
-  <a href="docs/assets/screenshots/app_cast_picker.jpg"><img src="docs/assets/screenshots/app_cast_picker.jpg" width="170" alt="Per-App Virtual Display Picker" /></a>
+  <a href="docs/assets/screenshots/clipboard_sync.jpg"><img src="docs/assets/screenshots/clipboard_sync.jpg" width="155" alt="Bidirectional Clipboard Sync" /></a>
+  <a href="docs/assets/screenshots/trackpad_control.jpg"><img src="docs/assets/screenshots/trackpad_control.jpg" width="155" alt="Multi-Touch Trackpad and Gestures" /></a>
+  <a href="docs/assets/screenshots/quick_actions.jpg"><img src="docs/assets/screenshots/quick_actions.jpg" width="155" alt="Volume, Brightness, Media Controls and Quick Actions" /></a>
+  <a href="docs/assets/screenshots/file_browser.jpg"><img src="docs/assets/screenshots/file_browser.jpg" width="155" alt="Remote File Browser and Multi-File Upload" /></a>
+  <a href="docs/assets/screenshots/settings_appearance.jpg"><img src="docs/assets/screenshots/settings_appearance.jpg" width="155" alt="Material You Themes, Permissions and Setup Guide" /></a>
 </p>
 
 <p align="center">
-  <sub><strong>Clipboard Sync</strong> &nbsp;&middot;&nbsp; <strong>Quick Actions &amp; Media</strong> &nbsp;&middot;&nbsp; <strong>Remote Cast (scrcpy)</strong> &nbsp;&middot;&nbsp; <strong>Per-App Virtual Display</strong></sub><br />
+  <sub><strong>Clipboard Sync</strong> &nbsp;&middot;&nbsp; <strong>Trackpad &amp; Gestures</strong> &nbsp;&middot;&nbsp; <strong>Actions &amp; Media</strong> &nbsp;&middot;&nbsp; <strong>File Browser</strong> &nbsp;&middot;&nbsp; <strong>Themes &amp; Setup</strong></sub><br />
   <sub><em>Tap any screenshot to view full resolution.</em></sub>
 </p>
 

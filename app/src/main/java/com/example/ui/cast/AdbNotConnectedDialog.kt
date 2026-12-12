@@ -43,7 +43,8 @@ import com.example.ui.theme.CrossBoardTheme
 @Composable
 fun AdbNotConnectedDialog(
     isOpen: Boolean,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    detailMessage: String? = null
 ) {
     if (!isOpen) return
 
@@ -136,9 +137,11 @@ fun AdbNotConnectedDialog(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Connect your Android device to the computer and authorize USB debugging.",
+                            text = detailMessage?.takeIf { it.isNotBlank() }
+                                ?: "Connect your Android device via USB or Wireless debugging and authorize ADB to cast.",
                             color = extended.onWarningContainer,
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.testTag("adb_dialog_detail_text")
                         )
                     }
                 }
@@ -153,23 +156,23 @@ fun AdbNotConnectedDialog(
                     )
                     AdbStepItem(
                         step = "2",
-                        title = "Turn on USB Debugging",
-                        description = "In Settings → Developer Options, enable USB Debugging (or Wireless Debugging)."
+                        title = "Turn on USB or Wireless Debugging",
+                        description = "In Settings → Developer Options, enable USB Debugging (or Wireless Debugging for Wi-Fi)."
                     )
                     AdbStepItem(
                         step = "3",
-                        title = "Connect to Computer",
-                        description = "Plug your phone into your PC using a USB data cable."
+                        title = "Connect or Pair with PC",
+                        description = "Plug in a USB data cable or pair Wireless debugging with your PC via ADB."
                     )
                     AdbStepItem(
                         step = "4",
                         title = "Allow RSA Authorization",
-                        description = "Tap Allow when prompted for USB debugging authorization."
+                        description = "Tap Allow on your phone when prompted for debugging authorization."
                     )
                     AdbStepItem(
                         step = "5",
                         title = "Verify Connection",
-                        description = "Run 'adb devices' on your computer to confirm your device appears."
+                        description = "Run 'adb devices' on your PC to confirm your device appears as 'device'."
                     )
                 }
 

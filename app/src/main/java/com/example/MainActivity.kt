@@ -214,6 +214,7 @@ fun MainAppScreen(viewModel: CrossBoardViewModel) {
     val isQrScannerOpen by viewModel.isQrScannerOpen.collectAsState()
     val isCastDialogOpen by viewModel.isCastDialogOpen.collectAsState()
     val isAdbDialogVisible by viewModel.isAdbDialogVisible.collectAsState()
+    val adbDialogMessage by viewModel.adbDialogMessage.collectAsState()
     val isCastingActive by viewModel.isCastingActive.collectAsState()
     val screenOff by viewModel.screenOff.collectAsState()
     val appList by viewModel.appList.collectAsState()
@@ -508,7 +509,8 @@ fun MainAppScreen(viewModel: CrossBoardViewModel) {
 
             AdbNotConnectedDialog(
                 isOpen = isAdbDialogVisible,
-                onDismiss = { viewModel.dismissAdbDialog() }
+                onDismiss = { viewModel.dismissAdbDialog() },
+                detailMessage = adbDialogMessage
             )
         }
     }
